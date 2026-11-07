@@ -436,6 +436,19 @@ details.qdur{margin:-2px 0 14px} details.qdur summary{cursor:pointer;font-size:.
 .mdot{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;border:2px dashed var(--line-2);color:var(--tx3)}
 .mdot.on{border:0;background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)} .mdot .ic{width:24px;height:24px}
 .mini-empty h3{color:var(--tx2)}
+/* — repère de rythme (graphique mois par mois) — */
+circle.pk-ok{fill:var(--ok)} circle.pk-late{fill:var(--warn)}
+.pace-key{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:.8rem;color:var(--tx2);margin-top:10px}
+.pace-key span{display:inline-flex;align-items:center;gap:7px}
+.pk-goal{width:22px;height:0;border-top:2.5px dotted var(--tx)}
+.pk-dot{width:9px;height:9px;border-radius:50%} .pk-dot.ok{background:var(--ok)} .pk-dot.late{background:var(--warn)}
+/* — contrôle des données — */
+.ctrl-sec{margin:0 0 20px} .ctrl-sec h3{margin-bottom:8px}
+.ctrl-list{display:grid;gap:2px;max-height:300px;overflow:auto;padding-right:4px}
+.ctrl-row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 4px;border-bottom:1px solid var(--line);font-size:.88rem}
+label.ctrl-row{justify-content:flex-start;cursor:pointer} label.ctrl-row input{width:17px;height:17px;flex:none}
+.ctrl-grp{padding:6px 0 8px;border-bottom:1px solid var(--line-2)} .ctrl-grp .ctrl-row{border-bottom:0;padding:4px}
+.ctrl-row .pill{font-size:.7rem;margin-right:4px}
 /* ═══════════════ 5. RESPONSIVE ═══════════════ */
 @media (max-width:1180px){
   .app{grid-template-columns:72px minmax(0,1fr)}
@@ -680,6 +693,7 @@ function parseData(text) {
   str(d.profil, 'pseudo', null); d.profil.pseudo ??= 'Shiwo';
   if (!('avatar' in d.profil)) d.profil.avatar = DEFAULT_AVATAR;
   else if (d.profil.avatar != null && !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(d.profil.avatar)) d.profil.avatar = null;
+  if (d.meta.controleIgnores != null && !(Array.isArray(d.meta.controleIgnores) && d.meta.controleIgnores.every(x => typeof x === 'string'))) d.meta.controleIgnores = [];
   if (d.meta.migrations != null && !(Array.isArray(d.meta.migrations) && d.meta.migrations.every(x => typeof x === 'string'))) d.meta.migrations = [];
   if (d.meta.derniereSauvegarde != null && !/^\d{4}-\d{2}-\d{2}$/.test(d.meta.derniereSauvegarde)) delete d.meta.derniereSauvegarde;
   return d;
@@ -1108,7 +1122,7 @@ function hbars(items, max) {
 /** Colonnes empilées Jeux / BD / Romans.
     data = [{label, vals:{JEUX,BD,ROMAN}, goal:number|null, tip}] ; cats = catégories affichées. */
 function columns(data, cats, { height = 250, width = null } = {}) {
-  const n = data.length, W = width || Math.max(560, n * 46), H = height, pl = 34, pb = 26, pt = 14, iw = W - pl - 8, ih = H - pb - pt;
+  const flags = data.some(d => d.flag), n = data.length, W = width || Math.max(560, n * 46), H = height, pl = 34, pb = flags ? 40 : 26, pt = 14, iw = W - pl - 8, ih = H - pb - pt;
   const tot = d => sum(cats.map(c => d.vals[c] || 0));
   let max = Math.max(...data.map(d => Math.max(tot(d), d.goal || 0)), 4);
   const step = max <= 8 ? 2 : max <= 20 ? 5 : max <= 60 ? 10 : max <= 160 ? 20 : 50; max = Math.ceil(max / step) * step;
@@ -1123,7 +1137,8 @@ function columns(data, cats, { height = 250, width = null } = {}) {
       seg += `<rect class="f-${c}" x="${x(i) - bw / 2}" y="${y(acc + v)}" width="${bw}" height="${Math.max(y(acc) - y(acc + v), 0)}" rx="${Math.min(5, bw / 4)}"/>`; acc += v;
     }
     const goal = d.goal ? `<line x1="${x(i) - bw / 2 - 4}" x2="${x(i) + bw / 2 + 4}" y1="${y(d.goal)}" y2="${y(d.goal)}" stroke="var(--tx)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="1 5"/>` : '';
-    bars += `<g class="bar-r" data-tip="${esc(d.tip)}"><rect x="${x(i) - iw / n / 2}" y="${pt}" width="${iw / n}" height="${ih}" fill="transparent"/>${seg}${goal}</g><text x="${x(i)}" y="${H - 7}" text-anchor="middle">${esc(d.label)}</text>`;
+    const flag = d.flag ? `<circle class="pk-${d.flag}" cx="${x(i)}" cy="${H - 30}" r="4.5"/>` : '';
+    bars += `<g class="bar-r" data-tip="${esc(d.tip)}"><rect x="${x(i) - iw / n / 2}" y="${pt}" width="${iw / n}" height="${ih + (flags ? 20 : 0)}" fill="transparent"/>${seg}${goal}${flag}</g><text x="${x(i)}" y="${H - 7}" text-anchor="middle">${esc(d.label)}</text>`;
   });
   return `<div style="overflow-x:auto"><svg class="chart" viewBox="0 0 ${W} ${H}" style="width:100%;min-width:${Math.min(W, 520)}px;height:auto" role="img">${g}${bars}</svg></div>`;
 }
@@ -1253,11 +1268,22 @@ function objCard(cat) {
     <h3>${c.label}</h3>${delta}
     <p class="faint" style="font-size:.8rem">${p.f > .08 && p.done < p.o ? `Au rythme actuel : ${fmtInt(Math.round(p.proj))} d’ici décembre` : p.done >= p.o ? `${p.done - p.o > 0 ? '+' + (p.done - p.o) + ' au-delà de l’objectif' : 'Bien joué'}` : 'Année qui démarre'}</p></div>`;
 }
+/** Terminés mois par mois + repère de rythme : trait pointillé = objectif mensuel (objectif annuel ÷ 12),
+    pastille sous chaque mois écoulé = cumul réel à la fin du mois comparé au cumul attendu (vert : à l'heure, orange : en retard). */
 function monthsChart(y, width) {
   const m = idx().byMonth[y] || Array.from({ length: 12 }, () => ({ JEUX: 0, BD: 0, ROMAN: 0 }));
-  const data = m.map((vals, i) => ({ label: MOIS[i].replace('.', ''), vals, goal: null,
-    tip: `${MOIS_LONG[i]} ${y}\n${CAT_LIST.map(c => `${CATS[c].court} : ${vals[c]}`).join('\n')}` }));
-  return columns(data, CAT_LIST, { height: 230, width });
+  const withGoal = CAT_LIST.filter(c => goalOf(y, c)), G = sum(withGoal.map(c => goalOf(y, c))), per = G / 12;
+  const now = new Date(), curM = y === now.getFullYear() ? now.getMonth() : y < now.getFullYear() ? 11 : -1;
+  let cum = 0;
+  const data = m.map((vals, i) => {
+    cum += sum(withGoal.map(c => vals[c] || 0));
+    const past = i <= curM, expCum = G ? (i < curM || y < now.getFullYear() ? G * (i + 1) / 12 : G * yearFrac(y)) : 0;
+    const flag = G && past ? (cum >= expCum - 1e-9 ? 'ok' : 'late') : null;
+    const tip = `${MOIS_LONG[i]} ${y}\n${CAT_LIST.map(c => `${CATS[c].court} : ${vals[c]}`).join('\n')}`
+      + (G ? `\n— Rythme —\nObjectif mensuel : ${fmt1(per)}` + (past ? `\nCumul ${i === curM && y === now.getFullYear() ? 'à ce jour' : 'fin ' + MOIS_LONG[i]} : ${cum} / ${fmt1(expCum)} attendus\n${cum >= expCum ? 'En avance de ' + fmt1(cum - expCum) : 'En retard de ' + fmt1(expCum - cum)}` : '') : '');
+    return { label: MOIS[i].replace('.', ''), vals, goal: G ? per : null, flag, tip };
+  });
+  return columns(data, CAT_LIST, { height: 240, width }) + (G ? `<div class="pace-key"><span><i class="pk-goal"></i>Objectif mensuel : ${fmt1(per)} titres</span><span><i class="pk-dot ok"></i>Cumul à l’heure</span><span><i class="pk-dot late"></i>Cumul en retard</span><span class="faint">Survole ou touche un mois pour le détail.</span></div>` : '');
 }
 VIEWS.accueil = function () {
   const ov = overview(), g = ov.jeux, d = S.data;
@@ -1324,7 +1350,10 @@ function filterJeux() {
   const nul = (a, b, dir = 1) => (a ?? Infinity) === (b ?? Infinity) ? 0 : ((a ?? Infinity) - (b ?? Infinity)) * dir;
   const sorts = { score: (a, b) => b.score - a.score, titre: (a, b) => a.it.titre.localeCompare(b.it.titre, 'fr'),
     restant: (a, b) => nul(a.rest, b.rest) || b.score - a.score, progression: (a, b) => pctGame(b.it) - pctGame(a.it) || b.score - a.score,
-    priorite: (a, b) => nul(a.it.priorite, b.it.priorite) || b.score - a.score };
+    priorite: (a, b) => nul(a.it.priorite, b.it.priorite) || b.score - a.score,
+    main: (a, b) => nul(a.it.hltb?.main, b.it.hltb?.main) || b.score - a.score,           // du plus court au plus long, durées inconnues à la fin
+    mainPlus: (a, b) => nul(a.it.hltb?.mainPlus, b.it.hltb?.mainPlus) || b.score - a.score,
+    complet: (a, b) => nul(a.it.hltb?.complet, b.it.hltb?.complet) || b.score - a.score };
   return l.sort(sorts[f.sort]);
 }
 function listJeux() {
@@ -1338,7 +1367,7 @@ VIEWS.jeux = function () {
   const chip = (act, attrs, on, txt) => `<button class="chip" data-act="${act}" ${attrs} aria-pressed="${on}">${txt}</button>`;
   return `${head('Jeux vidéo', `${plural(ov.backlog, 'jeu')} au backlog · ${fmtH(ov.tempsRestant)} restantes`, `<button class="btn primary" data-act="add" data-cat="JEUX">${ic('plus')}Ajouter un jeu</button>`)}
   <div class="toolbar"><label class="search">${ic('search')}<input class="input" data-in="q" data-cat="JEUX" placeholder="Rechercher un jeu…" value="${esc(f.q)}" aria-label="Rechercher un jeu"></label>
-    <select class="select" data-ch="sort" data-cat="JEUX" style="width:auto" aria-label="Trier">${[['score', 'Backlog Score'], ['titre', 'Titre (A→Z)'], ['restant', 'Temps restant'], ['progression', 'Progression'], ['priorite', 'Priorité']].map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>Trier : ${l}</option>`).join('')}</select>
+    <select class="select" data-ch="sort" data-cat="JEUX" style="width:auto" aria-label="Trier">${[['score', 'Backlog Score'], ['titre', 'Titre (A→Z)'], ['restant', 'Temps restant'], ['progression', 'Progression'], ['priorite', 'Priorité'], ['main', 'Durée Main (courte → longue)'], ['mainPlus', 'Durée Main + (courte → longue)'], ['complet', 'Durée 100 % (courte → longue)']].map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>Trier : ${l}</option>`).join('')}</select>
     ${[['tous', 'Tous'], ['en_cours', 'En cours'], ['non_commence', 'Non commencés'], ...(blk('JEUX').some(g => !hasHltb(g)) || f.statut === 'sans_duree' ? [['sans_duree', `Sans durée · ${blk('JEUX').filter(g => !hasHltb(g)).length}`]] : [])].map(([v, l]) => chip('set-statut', `data-cat="JEUX" data-v="${v}"`, f.statut === v, l)).join('')}</div>
   <div class="toolbar">${[1, 2, 3].map(p => chip('tog', `data-cat="JEUX" data-k="prio" data-v="${p}"`, f.prio.has(p), `${ic('flame')}${esc(prioLabel(p))}`)).join('')}<span class="faint">|</span>
     ${plats.map(([p, n]) => chip('tog', `data-cat="JEUX" data-k="plat" data-v="${esc(p)}"`, f.plat.has(p), `${esc(p)} <span class="faint num">${n}</span>`)).join('')}
@@ -1353,7 +1382,7 @@ const th = (cat, label, key, cls = '') => key ? `<th class="${cls}"><button clas
 const scoreCell = (x, cat) => `<td class="num sc"><span class="scb" style="--w:${Math.round(x.score)}%;--col:${catVar(cat)}"><i></i></span><b>${Math.round(x.score)}</b></td>`;
 function tableJeux(l, rk) {
   return `<div class="dtable-wrap glass"><table class="dtable k-JEUX"><thead><tr>${th('JEUX', 'n°', '', 'c-n')}${th('JEUX', 'Titre', 'titre')}${th('JEUX', 'Priorité', 'priorite', 'opt')}
-    <th class="opt c-h" colspan="3">Main · Main + · 100 %</th>${th('JEUX', 'Avancement', 'progression', 'opt2')}${th('JEUX', 'Reste', 'restant', 'num')}${th('JEUX', 'Score', 'score', 'num')}<th class="c-act"><span class="sr">Actions</span></th></tr></thead><tbody>
+    ${th('JEUX', 'Main', 'main', 'opt c-h')}${th('JEUX', 'Main +', 'mainPlus', 'opt c-h')}${th('JEUX', '100 %', 'complet', 'opt c-h')}${th('JEUX', 'Avancement', 'progression', 'opt2')}${th('JEUX', 'Reste', 'restant', 'num')}${th('JEUX', 'Score', 'score', 'num')}<th class="c-act"><span class="sr">Actions</span></th></tr></thead><tbody>
     ${l.map(x => { const g = x.it, p = pctGame(g), kr = refKey(g);
       return `<tr><td class="num faint c-n">${rk.get(g.id)}</td>
         <td class="c-t"><button class="tlink" data-act="open" data-cat="JEUX" data-id="${g.id}">${esc(g.titre)}</button>${g.statut === 'en_cours' ? ' <span class="pill s-en_cours mini-pill">En cours</span>' : ''}<span class="sub always"><i class="pdot" style="--pc:${platColor(g.plateforme)}"></i>${esc(g.plateforme || '—')}</span></td>
@@ -2286,7 +2315,7 @@ function settingsModal() {
       ${S.data.profil.avatar ? `<button class="btn sm ghost" data-act="avatar-del">${ic('x')}Retirer</button>` : ''}</div>
     <h3 style="margin:20px 0 10px">Sauvegardes</h3>
     <p class="muted" style="font-size:.9rem;margin-bottom:10px">${S.data.meta.derniereSauvegarde ? `Dernière sauvegarde locale : <b>${fmtDate(S.data.meta.derniereSauvegarde)}</b>.` : 'Aucune sauvegarde locale pour l’instant.'} Un rappel s’affiche si la dernière date de plus d’un mois.</p>
-    <div class="row" style="margin-bottom:6px"><button class="btn" data-act="backup">${ic('download')}Télécharger une sauvegarde</button><button class="btn" data-act="restore">${ic('upload')}Restaurer une sauvegarde</button><button class="btn" data-act="excel">${ic('download')}Export Excel</button></div>
+    <div class="row" style="margin-bottom:6px"><button class="btn" data-act="backup">${ic('download')}Télécharger une sauvegarde</button><button class="btn" data-act="restore">${ic('upload')}Restaurer une sauvegarde</button><button class="btn" data-act="excel">${ic('download')}Export Excel</button><button class="btn" data-act="ctrl">${ic('search')}Contrôler mes données</button></div>
     <h3 style="margin:20px 0 10px">Synchronisation GitHub</h3>
     ${syncOn() ? `<p class="muted" style="font-size:.9rem;margin-bottom:10px">Connecté à <b>${esc(syncCfg().repo)}</b> : chaque modification est envoyée automatiquement, et récupérée quand tu reviens sur la page depuis un autre appareil.</p>
       ${syncCfg().expire ? `<p class="faint" style="font-size:.86rem;margin:-4px 0 10px">${ic('clock')} Jeton valable jusqu’au ${fmtDate(syncCfg().expire)}.</p>` : ''}
@@ -2308,6 +2337,7 @@ function cmdItems(q) {
   if (has('Enregistrer')) out.push({ icon: 'save', label: 'Enregistrer', hint: 'Ctrl+S', run: save });
   if (has('Ajout rapide ajouter')) out.push({ icon: 'plus', label: 'Ajout rapide', hint: 'Action', run: () => quickAdd() });
   if (has('Télécharger une sauvegarde')) out.push({ icon: 'download', label: 'Télécharger une sauvegarde', hint: 'Action', run: backupDownload });
+  if (has('Contrôler mes données erreurs doublons')) out.push({ icon: 'search', label: 'Contrôler mes données', hint: 'Action', run: () => ctrlModal() });
   if (has('Export Excel')) out.push({ icon: 'download', label: 'Export Excel', hint: 'Action', run: excelDownload });
   if (has('Noter des titres à noter')) out.push({ icon: 'star', label: 'Noter des titres', hint: 'Historique', run: () => FEAT_ACT['to-rate']() });
   if (has('Changer de thème clair sombre')) out.push({ icon: 'sun', label: 'Changer de thème', hint: 'Action', run: toggleTheme });
@@ -2691,6 +2721,155 @@ function applyMigrations() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
+   J. CONTRÔLE DES DONNÉES
+   Recherche les erreurs de saisie dans les données réelles (celles de GitHub),
+   propose des corrections que tu valides une à une. Rien n'est modifié sans ton accord.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/** Fautes de frappe repérées lors de la relecture des listes (ancien titre exact → titre corrigé). */
+const CTRL_FIXES = [
+  // — jeux —
+  ['AC Origins : The Hiddens One', 'AC Origins : The Hidden Ones'], ['AI Somfiles Nirvana', 'AI The Somnium Files Nirvana'], ['Ai The Somnfiles', 'AI The Somnium Files'],
+  ['Alan WAKE + DLC', 'Alan Wake + DLC'], ["Assassin's Creed Vahalla", "Assassin's Creed Valhalla"], ['Astro Bots', 'Astro Bot'], ['Back to the Futur', 'Back to the Future'],
+  ['Batman TellTate Game', 'Batman Telltale Game'], ['Batman the Ennemy Within', 'Batman The Enemy Within'], ['Bayonneta', 'Bayonetta'], ['Bayonnetta 2', 'Bayonetta 2'],
+  ['Bayonnetta 3', 'Bayonetta 3'], ['Bayonnetta Cereza', 'Bayonetta Cereza'], ['Blashpemous', 'Blasphemous'], ['Castelvania', 'Castlevania'], ['Coccon', 'Cocoon'],
+  ['Compagny Of Heroes 2', 'Company of Heroes 2'], ['Star Wars Compagny Zero', 'Star Wars Zero Company'], ['Daemons Souls', "Demon's Souls"], ['Dark Siders 3', 'Darksiders 3'],
+  ['DBZ Figther', 'DBZ Fighter'], ['Deads Cell Switch', 'Dead Cells Switch'], ['Death Door', "Death's Door"], ['Deux Ex Mankind Divided', 'Deus Ex Mankind Divided'],
+  ['DLC Horizon Down', 'DLC Horizon Zero Dawn'], ['Elden Rings', 'Elden Ring'], ['Eyuden Chronicles', 'Eiyuden Chronicle'],
+  ['Final Fantasy ARTTHETRYM', 'Final Fantasy Theatrhythm'], ['Final Fantasy ARTTHETRYM 2', 'Final Fantasy Theatrhythm 2'], ['Final Fantasy Thearthrym', 'Final Fantasy Theatrhythm'],
+  ['God of War Ragnarock', 'God of War Ragnarök'], ['God of War Ragnarock 100% (45H)', 'God of War Ragnarök 100% (45H)'], ['God of War Ragnarock DLC', 'God of War Ragnarök DLC'],
+  ['Horizon Forbiden West', 'Horizon Forbidden West'], ['Hyrule Warrios', 'Hyrule Warriors'], ['Kid Icarius', 'Kid Icarus'], ['Kingdom Heart 3D', 'Kingdom Hearts 3D'],
+  ['Keep talking & Nobody Explose', 'Keep Talking and Nobody Explodes'], ['Les pilliers de la terre', 'Les Piliers de la Terre'], ['Life is Strange Double Explosure', 'Life is Strange Double Exposure'],
+  ['Luigi Manson 2', "Luigi's Mansion 2"], ["Luigi's Manson 2", "Luigi's Mansion 2"], ["Luigi's Manson 3", "Luigi's Mansion 3"],
+  ['Middle Hearts Shadow Wars', 'Middle-earth Shadow of War'], ['Middle Hearts Shadow Wars DLC', 'Middle-earth Shadow of War DLC'], ['Métaphor Re Fantazio', 'Metaphor ReFantazio'],
+  ['Overcooker 2 : Campfire cook off', 'Overcooked 2 : Campfire Cook Off'], ['Overcooker 2 : Carnival Of Chaos', 'Overcooked 2 : Carnival of Chaos'],
+  ['Overcooker 2 : Night of The Hangry Horde', 'Overcooked 2 : Night of the Hangry Horde'], ['Overcooker 2 : Surf ‘n’ Turf', 'Overcooked 2 : Surf ‘n’ Turf'],
+  ['Paper, Please *', 'Papers, Please *'], ['Prison Architech', 'Prison Architect'], ['Saint Row', 'Saints Row'], ['Sly The Spire', 'Slay the Spire'],
+  ['Star Wars - Rise Againt of Empire', 'Star Wars - Rise Against the Empire'], ['Star Wars - Te Force Awakening', 'Star Wars - The Force Awakens'],
+  ["Star Wars Gakaxy's Edge", "Star Wars Galaxy's Edge"], ['Steamworld Big', 'SteamWorld Dig'], ['Steamworld Big 2', 'SteamWorld Dig 2'], ['Striker Suite Zero', 'Strike Suit Zero'],
+  ['Tales of Besteria', 'Tales of Berseria'], ['The Talos Principe', 'The Talos Principle'], ['Twelves Minutes', 'Twelve Minutes'], ['Wolfwenstein', 'Wolfenstein'],
+  ['Wolfwenstein 2', 'Wolfenstein 2'], ['Xenoblades Chronicles X', 'Xenoblade Chronicles X'], ['Zelda The Breath of Fire', 'Zelda Breath of the Wild'],
+  ['Gwent : The Tronebreaker', 'Gwent : Thronebreaker'], ['Trial Fusion', 'Trials Fusion'], ['Travis Strike Again', 'Travis Strikes Again'], ['XCOM CHIMEIRA SQUAD', 'XCOM Chimera Squad'],
+  ['Guardiens Of Azuma', 'Guardians of Azuma'], ['Batein Keitos', 'Baten Kaitos'], ['XenoBlade Chronicles 1 Switch Edition', 'Xenoblade Chronicles 1 Switch Edition'],
+  ['XenoBlade Chronicles 2 Switch Edition', 'Xenoblade Chronicles 2 Switch Edition'], ['Star Wars Galatics Racer', 'Star Wars Galactic Racer'],
+  ['Bordlerands 4', 'Borderlands 4'], ['Marvel Wolfverine', "Marvel's Wolverine"], ['Silent hill F', 'Silent Hill f'],
+  ['Clair Obscur : Expidition 33', 'Clair Obscur : Expedition 33'], ['Zelda Tears of Kingdom', 'Zelda Tears of the Kingdom'],
+  // — romans —
+  ['Games Of Thrones', 'Game of Thrones'], ['Games of Thrones Tome 1', 'Game of Thrones Tome 1'], ['Star Wars - Ashoka', 'Star Wars - Ahsoka'], ['Star Wars - Etoiles perdus', 'Star Wars - Etoiles perdues'],
+  ["Star Wars - L'œil des ténébres", "Star Wars - L'œil des ténèbres"], ['Star Wars - Rennaissance', 'Star Wars - Renaissance'], ['Star Wars - Trahwn Trahison', 'Star Wars - Thrawn Trahison'],
+  ['Warcarft Le jour du Dragon', 'Warcraft - Le jour du Dragon'], ["Star Wars - Le reigne de l'Empire", "Star Wars - Le règne de l'Empire"], ['Star Wars - Au peril de la reine', 'Star Wars - Au péril de la reine'],
+  // — BD —
+  ["Assassin's Creed Bloodstorne T1", "Assassin's Creed Bloodstone T1"], ['Batman Jusstice Buster Tome 3', 'Batman Justice Buster Tome 3'], ['Batman Justine Buster', 'Batman Justice Buster'],
+  ['BD DC 39 - Batman Un dueil', 'BD DC 39 - Batman Un deuil'], ['BD DC O1', 'BD DC 01'], ['BD Marvel 63 - 55 Wolwerine', 'BD Marvel 63 - 55 Wolverine'],
+  ['BD Marvel 77 - Hult Terre Brulé', 'BD Marvel 77 - Hulk Terre Brûlée'], ['BD Marvel 78 - Daredevil Meutre sous contrat', 'BD Marvel 78 - Daredevil Meurtre sous contrat'],
+  ['BD Warcrat Porte Cendre 01', 'BD Warcraft Porte Cendre 01'], ['BD Warcrat Porte Cendre 02', 'BD Warcraft Porte Cendre 02'], ['Cixy de Troy - Tome 2', 'Cixi de Troy - Tome 2'],
+  ['Cixy de Troy - Tome 3', 'Cixi de Troy - Tome 3'], ['Dandandan Tome 17', 'DanDaDan Tome 17'], ['Dandandan Tome 18', 'DanDaDan Tome 18'], ['Dungeons Elf Tome 2', 'Dungeon Elf Tome 2'],
+  ['Earth Expansion T1', 'Earth Expedition T1'], ...[1, 2, 3, 4, 5, 6].map(n => [`Lanfeut de Troy - Tome ${n}`, `Lanfeust de Troy - Tome ${n}`]), ['Oblivious Song T3', 'Oblivion Song T3'],
+  ['Star Wars - Bounty Hunteurs Tome 4', 'Star Wars - Bounty Hunters Tome 4'], ...['T1', 'T2', 'T3', 'T4'].map(t => [`Star Wars - Crismon ${t}`, `Star Wars - Crimson ${t}`]),
+  ['Star Wars - Crismon Reign Epilogue', 'Star Wars - Crimson Reign Epilogue'], ['Star Wars - Invation T3', 'Star Wars - Invasion T3'], ['Star Wars - Poe Daemeron T5', 'Star Wars - Poe Dameron T5'],
+  ['Star Wars - Tie Figther', 'Star Wars - Tie Fighter'], ['Star Wars Dark Vador Le seignoir Noir T1', 'Star Wars Dark Vador Le seigneur Noir T1'],
+  ['Star Wars Tome 24 - Le général Grevious', 'Star Wars Tome 24 - Le général Grievous'], ["Star Wars - L'empire des ténébres T1", "Star Wars - L'empire des ténèbres T1"],
+  ['Star Wars - Sortie des ténébres', 'Star Wars - Sortie des ténèbres'], ...[9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map(n => [`The Promised Nerverland - Tome ${String(n).padStart(2, '0')}`, `The Promised Neverland - Tome ${String(n).padStart(2, '0')}`]),
+  ['Stars Wars Tome 8', 'Star Wars Tome 8'], ['Stars Wars', 'Star Wars'],
+  // — séries suivies —
+  ['Chainsan Man', 'Chainsaw Man'], ['Earth Expansion', 'Earth Expedition'],
+];
+
+/** Où un titre exact apparaît : liste de { label, set } pour pouvoir le remplacer. */
+function ctrlPlaces(title) {
+  const d = S.data, out = [];
+  d.bibliotheque.forEach(b => { if (b.titre === title) out.push({ label: 'Historique', set: v => { b.titre = v; } }); });
+  for (const [k, l] of [['jeux', 'Backlog jeux'], ['bd', 'Backlog BD'], ['romans', 'Backlog romans']]) d.backlog[k].forEach(x => {
+    if (x.titre === title) out.push({ label: l, set: v => { x.titre = v; } });
+    if (x.serie === title) out.push({ label: l + ' (série)', set: v => { x.serie = v; } });
+  });
+  d.achats.forEach(a => { if (a.titre === title) out.push({ label: 'Achats', set: v => { a.titre = v; } }); });
+  d.series.forEach(s => { if (s.nom === title) out.push({ label: 'Séries suivies', set: v => { s.nom = v; if (s.lien && norm(s.lien) === norm(v)) delete s.lien; } }); });
+  for (const [k, l] of Object.entries(d.tops)) if (Array.isArray(l)) l.forEach(t => { if (t.titre === title) out.push({ label: 'Tops', set: v => { t.titre = v; } }); });
+  return out;
+}
+const ctrlKey = (...p) => p.join('|');
+const ctrlIgnored = k => (S.data.meta.controleIgnores || []).includes(k);
+
+/** Analyse complète. Renvoie les sections du rapport. */
+function ctrlAnalyse() {
+  const d = S.data, R = { fixes: [], spaces: [], dups: [], incoh: [] };
+  // 1. fautes connues encore présentes
+  for (const [a, b] of CTRL_FIXES) { const p = ctrlPlaces(a); if (p.length && !ctrlIgnored(ctrlKey('fix', a))) R.fixes.push({ from: a, to: b, where: [...new Set(p.map(x => x.label))].join(', '), n: p.length }); }
+  // 2. espaces en trop
+  const sp = t => typeof t === 'string' && (t !== t.trim() || /\s{2,}/.test(t));
+  const titles = new Set(); d.bibliotheque.forEach(b => sp(b.titre) && titles.add(b.titre));
+  for (const k of ['jeux', 'bd', 'romans']) d.backlog[k].forEach(x => { sp(x.titre) && titles.add(x.titre); sp(x.serie) && titles.add(x.serie); });
+  d.achats.forEach(a => sp(a.titre) && titles.add(a.titre)); d.series.forEach(s => sp(s.nom) && titles.add(s.nom));
+  R.spaces = [...titles].map(t => ({ from: t, to: t.trim().replace(/\s{2,}/g, ' ') }));
+  // 3. doublons dans l'historique (même catégorie, même titre)
+  const g = new Map(); d.bibliotheque.forEach(b => { const k = b.categorie + '|' + norm(b.titre); (g.get(k) || g.set(k, []).get(k)).push(b); });
+  for (const [k, l] of g) if (l.length > 1 && !ctrlIgnored(ctrlKey('dup', k))) R.dups.push({ key: k, items: l });
+  // 4. incohérences
+  const add = (type, txt, act) => { const k = ctrlKey('inc', type, txt); if (!ctrlIgnored(k)) R.incoh.push({ k, type, txt, act }); };
+  const done = new Map(); d.bibliotheque.forEach(b => { if (b.statut === 'termine') done.set(b.categorie + '|' + norm(b.titre), b); });
+  for (const [k, cat] of [['jeux', 'JEUX'], ['bd', 'BD'], ['romans', 'ROMAN']]) d.backlog[k].forEach(x => {
+    const hit = done.get(cat + '|' + norm(x.titre)); if (hit) add('Déjà terminé ?', `« ${x.titre} » est au backlog ${CATS[cat].court} alors qu’un titre identique est terminé${hit.annee ? ' en ' + hit.annee : ''}.`, { act: 'open', cat, id: x.id, lab: 'Voir la fiche' });
+  });
+  d.backlog.jeux.forEach(x => {
+    const h = x.hltb || {}, seq = ['main', 'mainPlus', 'complet'].map(k => h[k]).filter(v => v != null);
+    if (seq.some((v, i) => i && v < seq[i - 1])) add('Durées', `« ${x.titre} » : durées dans le désordre (Main ${fmtH(h.main)}, Main + ${fmtH(h.mainPlus)}, 100 % ${fmtH(h.complet)}).`, { act: 'edit', cat: 'JEUX', id: x.id, lab: 'Modifier' });
+    if (h.complet != null && (x.tempsJoue || 0) > h.complet * 1.5) add('Temps joué', `« ${x.titre} » : ${fmtH(x.tempsJoue)} joué pour un 100 % estimé à ${fmtH(h.complet)}.`, { act: 'edit', cat: 'JEUX', id: x.id, lab: 'Modifier' });
+    if (x.statut === 'en_cours' && !x.tempsJoue) add('En cours', `« ${x.titre} » est marqué en cours mais sans temps de jeu.`, { act: 'edit', cat: 'JEUX', id: x.id, lab: 'Modifier' });
+  });
+  const today = isoDate();
+  d.bibliotheque.forEach(b => {
+    if (b.termineLe && b.termineLe > today) add('Date', `« ${b.titre} » : terminé le ${fmtDate(b.termineLe)}, une date dans le futur.`, { act: 'rate', id: b.id, lab: 'Voir' });
+    if (b.termineLe && b.annee && +b.termineLe.slice(0, 4) !== b.annee) add('Date', `« ${b.titre} » : classé en ${b.annee} mais terminé le ${fmtDate(b.termineLe)}.`, { act: 'rate', id: b.id, lab: 'Voir' });
+    if (b.categorie === 'BD' && /\b(dlc|season pass)\b/i.test(b.titre)) add('Catégorie', `« ${b.titre} » est rangé dans les BD : ce titre ressemble à un jeu.`, { act: 'ctrl-cat', id: b.id, lab: 'Passer en jeu' });
+  });
+  d.achats.forEach(a => { if (a.date && a.date < today && a.etat !== 'commande') add('Achat', `« ${a.titre} » est sorti le ${fmtDate(a.date)} et n’est pas encore commandé : à commander, ou date à mettre à jour ?`, { act: 'achat-edit', id: a.id, lab: 'Modifier' }); });
+  d.series.forEach((s, i) => { if (s.lien && norm(s.lien) === norm(s.nom)) add('Série', `« ${s.nom} » : le lien vers le backlog est identique au nom.`, { act: 'serie-edit', i, lab: 'Modifier' }); });
+  return R;
+}
+
+function ctrlModal() {
+  const R = ctrlAnalyse(), tot = R.fixes.length + R.spaces.length + R.dups.length + R.incoh.length;
+  const sec = (title, n, body, foot = '') => `<section class="ctrl-sec"><h3>${title} <span class="faint">· ${n}</span></h3>${n ? body + foot : '<p class="faint">Rien à signaler.</p>'}</section>`;
+  const dupRow = it => `<div class="ctrl-row"><span>${esc(it.titre)} <span class="faint">· ${[it.termineLe ? fmtDate(it.termineLe) : (it.annee || 'sans date'), it.support, it.statut === 'abandonne' ? 'abandonné' : null, noteOf(it) != null ? noteOf(it) + '/100' : null].filter(Boolean).map(esc).join(' · ')}</span></span><button class="btn sm ghost danger" data-act="ctrl-del" data-id="${it.id}">${ic('trash')}Supprimer</button></div>`;
+  modal(`<h2>Contrôle des données</h2><p class="muted" style="margin-bottom:16px">${tot ? `${plural(tot, 'point')} à vérifier. Rien n’est modifié sans ton accord, et chaque action peut être annulée.` : 'Aucune erreur détectée : tes listes sont propres.'}</p>
+    ${sec('Fautes de frappe repérées', R.fixes.length, `<div class="ctrl-list">${R.fixes.map((f, i) => `<label class="ctrl-row"><input type="checkbox" data-fix="${i}" checked><span><s class="faint">${esc(f.from)}</s> → <b>${esc(f.to)}</b><span class="faint" style="font-size:.8rem"> · ${esc(f.where)}${f.n > 1 ? ' ×' + f.n : ''}</span></span></label>`).join('')}</div>`,
+      `<div class="row" style="margin-top:10px"><button class="btn primary" data-act="ctrl-fix">${ic('check')}Corriger les titres cochés</button><button class="btn ghost sm" data-act="ctrl-fix-none">Tout décocher</button></div>`)}
+    ${sec('Espaces en trop', R.spaces.length, `<div class="ctrl-list">${R.spaces.slice(0, 30).map(s => `<div class="ctrl-row"><span>« ${esc(s.from)} »</span></div>`).join('')}</div>`, `<div class="row" style="margin-top:10px"><button class="btn" data-act="ctrl-spaces">${ic('check')}Nettoyer</button></div>`)}
+    ${sec('Doublons possibles dans l’historique', R.dups.length, `<p class="faint" style="font-size:.84rem;margin-bottom:8px">Même titre enregistré plusieurs fois. Si c’est voulu (jeu refait, autre plateforme), choisis « Ce n’est pas un doublon ».</p>
+      <div class="ctrl-list">${R.dups.map(g => `<div class="ctrl-grp">${g.items.map(dupRow).join('')}<button class="linkbtn" data-act="ctrl-ignore" data-k="${esc(ctrlKey('dup', g.key))}" style="font-size:.82rem">Ce n’est pas un doublon</button></div>`).join('')}</div>`)}
+    ${sec('Incohérences', R.incoh.length, `<div class="ctrl-list">${R.incoh.map(x => `<div class="ctrl-row"><span><span class="pill">${esc(x.type)}</span> ${esc(x.txt)}</span><span class="row" style="gap:4px;flex-wrap:nowrap">${x.act ? `<button class="btn sm" data-act="${x.act.act}" ${x.act.cat ? `data-cat="${x.act.cat}"` : ''} ${x.act.id ? `data-id="${esc(x.act.id)}"` : ''} ${x.act.i != null ? `data-i="${x.act.i}"` : ''}>${esc(x.act.lab)}</button>` : ''}<button class="btn sm ghost" data-act="ctrl-ignore" data-k="${esc(x.k)}" title="Ne plus signaler">Ignorer</button></span></div>`).join('')}</div>`)}
+    <div class="acts"><span class="spacer"></span><button class="btn" data-act="close">Fermer</button></div>`, { wide: true });
+}
+/** Rouvre le contrôle après une action faite depuis lui (suppression, correction…). */
+const ctrlRefresh = () => { if ($('#modal-root .ctrl-sec')) ctrlModal(); };
+
+const CTRL_ACT = {
+  ctrl: () => { closeModal(); ctrlModal(); },
+  'ctrl-fix-none': () => $$('#modal-root [data-fix]').forEach(c => { c.checked = false; }),
+  'ctrl-fix': () => {
+    const R = ctrlAnalyse(), pick = $$('#modal-root [data-fix]').filter(c => c.checked).map(c => R.fixes[+c.dataset.fix]).filter(Boolean);
+    if (!pick.length) return toast('Aucune correction cochée.');
+    snap(); let n = 0; for (const f of pick) for (const p of ctrlPlaces(f.from)) { p.set(f.to); n++; }
+    commit(`${plural(pick.length, 'titre corrigé', 'titres corrigés')} (${plural(n, 'ligne')})`, true); ctrlModal();
+  },
+  'ctrl-spaces': () => {
+    snap(); const R = ctrlAnalyse(); for (const s of R.spaces) for (const p of ctrlPlaces(s.from)) p.set(s.to);
+    commit(`${plural(R.spaces.length, 'titre nettoyé', 'titres nettoyés')}`, true); ctrlModal();
+  },
+  'ctrl-del': d => {
+    const i = S.data.bibliotheque.findIndex(b => b.id === d.id); if (i < 0) return;
+    snap(); const [b] = S.data.bibliotheque.splice(i, 1); S._idx = null; commit(`« ${b.titre} » supprimé de l’historique`, true); ctrlModal();
+  },
+  'ctrl-ignore': d => {
+    snap(); (S.data.meta.controleIgnores ||= []).push(d.k); commit(null); ctrlModal();
+  },
+  'ctrl-cat': d => {
+    const b = libById(d.id); if (!b) return; snap(); b.categorie = 'JEUX'; S._idx = null; commit(`« ${b.titre} » rangé dans les jeux`, true); ctrlModal();
+  },
+};
+
+/* ═══════════════════════════════════════════════════════════════════════
    G. ACTIONS, ÉVÉNEMENTS & DÉMARRAGE
    Les boutons portent data-act="nom" ; ACT[nom] est appelée par la délégation.
    ═══════════════════════════════════════════════════════════════════════ */
@@ -2708,6 +2887,8 @@ function undoLast() {
   S.data = JSON.parse(S.snapshot); S.data.meta.rev += 2; S._idx = null; S.dirty = true; paintSave(); writeDraft(); autosave(); render();
 }
 
+/** Élément introuvable (données mises à jour entre-temps, depuis un autre appareil par exemple). */
+function gone() { closeModal(); render(); toast('Cette ligne a changé entre-temps : l’affichage a été mis à jour, réessaie.'); }
 const ACT = {
   go: d => go(d.v),
   'go-close': d => { closeModal(); go(d.v); },
@@ -2721,30 +2902,32 @@ const ACT = {
   reset: d => { S.f[d.cat] = { q: '', plat: new Set(), prio: new Set(), statut: 'tous', sort: S.f[d.cat].sort, vue: S.f[d.cat].vue }; render(); },
   open: d => itemSheet(d.cat, d.id),
   add: d => itemForm(d.cat),
-  edit: d => itemForm(d.cat, d.id),
+  edit: d => findItem(d.cat, d.id) ? itemForm(d.cat, d.id) : gone(),
   finish: d => finishForm(d.cat, d.id),
-  start: d => { snap(); const it = findItem(d.cat, d.id); it.statut = 'en_cours'; it.commenceLe = isoDate(); closeModal(); commit(`« ${it.titre} » est en cours`, true); },
-  addh: d => { snap(); const g = findItem('JEUX', d.id); g.tempsJoue = Math.round(((g.tempsJoue || 0) + 1) * 10) / 10; g.joueLe = new Date().toISOString(); if (g.statut === 'non_commence') { g.statut = 'en_cours'; g.commenceLe = isoDate(); } commit(`+1 h sur « ${g.titre} » (${fmtH(g.tempsJoue)})`, true); },
-  del: d => { snap(); const arr = blk(d.cat), i = arr.findIndex(x => x.id === d.id), [it] = arr.splice(i, 1); closeModal(); commit(`« ${it.titre} » supprimé du backlog`, true); },
+  start: d => { if (!findItem(d.cat, d.id)) return gone(); snap(); const it = findItem(d.cat, d.id); it.statut = 'en_cours'; it.commenceLe = isoDate(); closeModal(); commit(`« ${it.titre} » est en cours`, true); },
+  addh: d => { if (!findItem('JEUX', d.id)) return gone(); snap(); const g = findItem('JEUX', d.id); g.tempsJoue = Math.round(((g.tempsJoue || 0) + 1) * 10) / 10; g.joueLe = new Date().toISOString(); if (g.statut === 'non_commence') { g.statut = 'en_cours'; g.commenceLe = isoDate(); } commit(`+1 h sur « ${g.titre} » (${fmtH(g.tempsJoue)})`, true); },
+  del: d => { if (!findItem(d.cat, d.id)) return gone(); snap(); const arr = blk(d.cat), i = arr.findIndex(x => x.id === d.id), [it] = arr.splice(i, 1); closeModal(); commit(`« ${it.titre} » supprimé du backlog`, true); },
   goals: () => goalsModal(),
   'stats-cat': d => { S.stats.cat = d.v; render(); },
   'achats-f': d => { S.achats.etat = d.v; render(); },
-  'achat-etat': d => { snap(); const a = S.data.achats.find(x => x.id === d.id); a.etat = a.etat === 'commande' ? 'non_commande' : 'commande'; commit(a.etat === 'commande' ? `« ${a.titre} » marqué comme commandé` : null, true); },
+  'achat-etat': d => { if (!S.data.achats.some(x => x.id === d.id)) return gone(); snap(); const a = S.data.achats.find(x => x.id === d.id); a.etat = a.etat === 'commande' ? 'non_commande' : 'commande'; commit(a.etat === 'commande' ? `« ${a.titre} » marqué comme commandé` : null, true); },
   'achat-recu': d => {
+    if (!S.data.achats.some(x => x.id === d.id)) return gone();
     snap(); const i = S.data.achats.findIndex(x => x.id === d.id), [a] = S.data.achats.splice(i, 1);
     S.data.backlog.jeux.push({ id: nextId('g', S.data.backlog.jeux), titre: a.titre, plateforme: a.plateforme, priorite: a.priorite, statut: 'non_commence', hltb: { main: null, mainPlus: null, complet: null }, tempsJoue: 0, ajouteLe: isoDate() });
     commit(`« ${a.titre} » ajouté au backlog`, true); itemForm('JEUX', S.data.backlog.jeux[S.data.backlog.jeux.length - 1].id);
   },
-  'achat-edit': d => achatForm(d.id),
-  'achat-del': d => { snap(); S.data.achats = S.data.achats.filter(x => x.id !== d.id); closeModal(); commit('Achat supprimé', true); },
-  'abo-edit': d => aboForm(d.i != null ? +d.i : null),
-  'abo-del': d => { snap(); S.data.abonnements.splice(+d.i, 1); closeModal(); commit('Abonnement supprimé', true); },
+  'achat-edit': d => S.data.achats.some(x => x.id === d.id) ? achatForm(d.id) : gone(),
+  'achat-del': d => { if (!S.data.achats.some(x => x.id === d.id)) return gone(); snap(); S.data.achats = S.data.achats.filter(x => x.id !== d.id); closeModal(); commit('Achat supprimé', true); },
+  'abo-edit': d => (d.i == null || S.data.abonnements[+d.i]) ? aboForm(d.i != null ? +d.i : null) : gone(),
+  'abo-del': d => { if (!S.data.abonnements[+d.i]) return gone(); snap(); S.data.abonnements.splice(+d.i, 1); closeModal(); commit('Abonnement supprimé', true); },
   'tops-tab': d => { S.tops.tab = d.v; S.tops.all = false; render(); },
   'top-edit': d => topForm(d.v),
   'top-del': d => { snap(); delete S.data.tops[d.v]; S.tops.tab = 'general'; closeModal(); commit('Liste supprimée', true); },
-  'serie-edit': d => serieForm(d.i != null ? +d.i : null),
-  'serie-del': d => { snap(); S.data.series.splice(+d.i, 1); closeModal(); commit('Série supprimée', true); },
+  'serie-edit': d => (d.i == null || S.data.series[+d.i]) ? serieForm(d.i != null ? +d.i : null) : gone(),
+  'serie-del': d => { if (!S.data.series[+d.i]) return gone(); snap(); S.data.series.splice(+d.i, 1); closeModal(); commit('Série supprimée', true); },
   'serie-plus': d => {
+    if (!S.data.series[+d.i]) return gone();
     snap(); const s = S.data.series[+d.i], n = (s.tomeAchete || 0) + 1, cat = /roman/i.test(s.type || '') ? 'ROMAN' : 'BD', nom = s.lien || s.nom;
     s.tomeAchete = n; s.majLe = isoDate();
     blk(cat).push({ id: nextId(cat === 'BD' ? 'b' : 'r', blk(cat)), titre: `${nom} Tome ${n}`, serie: nom, tome: n, priorite: null, statut: 'non_commence', ajouteLe: isoDate() });
@@ -2757,18 +2940,21 @@ const ACT = {
   },
   'series-f': d => { S.series.statut = d.v; render(); },
   'abos-f': d => { S.abos.statut = d.v; render(); },
-  'abo-toggle': d => { snap(); const a = S.data.abonnements[+d.i]; a.statut = a.statut === 'abonne' ? 'resilie' : 'abonne'; commit(a.statut === 'abonne' ? `${a.service} réactivé` : `${a.service} marqué comme résilié`, true); },
+  'abo-toggle': d => { if (!S.data.abonnements[+d.i]) return gone(); snap(); const a = S.data.abonnements[+d.i]; a.statut = a.statut === 'abonne' ? 'resilie' : 'abonne'; commit(a.statut === 'abonne' ? `${a.service} réactivé` : `${a.service} marqué comme résilié`, true); },
   'sync-now': () => pushNow(true).then(() => pullIfNewer(true)),
   'sync-off': () => { localStorage.removeItem('cockpit.sync'); SY.state = 'off'; SY.sha = null; S.linked = !!S.handle; $('#banner').innerHTML = ''; paintSave(); settingsModal(); toast('Cet appareil n’est plus synchronisé. Tes données restent sur GitHub.'); },
   'avatar-del': () => { snap(); S.data.profil.avatar = null; commit(); settingsModal(); },
   save, pick: pickFile, cmd: () => { closeModal(); cmdOpen(); }, 'cmd-run': d => cmdRun(+d.i),
   theme: () => { closeModal(); toggleTheme(); }, settings: () => { closeModal(); settingsModal(); },
 };
-Object.assign(ACT, EXP_ACT, FEAT_ACT);
+Object.assign(ACT, EXP_ACT, FEAT_ACT, CTRL_ACT);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   if (el.dataset.act === 'mclose-bg' && e.target !== el) return;
-  const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); fn(el.dataset, el); }
+  const fn = ACT[el.dataset.act]; if (!fn) return;
+  e.preventDefault();
+  try { const r = fn(el.dataset, el); if (r && r.catch) r.catch(err => { console.error(err); toast('Action impossible : ' + err.message); }); }
+  catch (err) { console.error(err); gone(); }   // filet de sécurité : jamais d'appli figée sur une erreur
 });
 document.addEventListener('submit', e => {
   const f = e.target.closest('form[data-form]'); if (!f) return;
