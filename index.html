@@ -161,6 +161,25 @@ h3{font-size:.95rem;font-weight:620}
 .pill.s-en_cours{background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok)}
 .pill.s-termine{background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok)}
 .pill.s-abandonne{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.pill.s-en_pause{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+/* sélection groupée */
+body.sel-mode .fab{display:none}
+body.sel-mode [data-sid]{cursor:pointer;position:relative}
+body.sel-mode [data-sid]:not(tr)::before{content:'';position:absolute;top:8px;left:8px;width:22px;height:22px;border-radius:7px;border:2px solid var(--tx3);background:color-mix(in srgb,var(--bg) 70%,transparent);z-index:5;display:grid;place-items:center;color:#fff;font-size:14px;font-weight:700;line-height:18px;text-align:center}
+body.sel-mode .gcard .gtop>div:first-child{padding-left:32px}
+body.sel-mode .vol{padding-top:30px}
+body.sel-mode #toasts{bottom:96px}
+body.sel-mode [data-sid][data-sel]{outline:2px solid var(--acc,var(--c-jeux));outline-offset:-2px}
+body.sel-mode [data-sid][data-sel]:not(tr)::before{content:'✓';background:var(--acc,var(--c-jeux));border-color:transparent}
+body.sel-mode tr[data-sid] td:first-child::before{content:'☐';margin-right:8px;color:var(--tx3);font-size:1.05rem}
+body.sel-mode tr[data-sid][data-sel] td:first-child::before{content:'☑';color:var(--acc,var(--c-jeux))}
+body.sel-mode tr[data-sid][data-sel] td{background:color-mix(in srgb,var(--acc,var(--c-jeux)) 12%,transparent)}
+#selbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:80;display:none;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:10px 12px;border-radius:18px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(18px);border:1px solid var(--line-2);box-shadow:var(--shadow)}
+body.sel-mode #selbar{display:flex}
+#selbar .n{font-weight:650;padding:0 6px}
+.todo{display:grid;gap:10px}
+.todo .li{align-items:center}
+
 .pill.p1{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
 .pill.p2{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .pill.p3{background:var(--glass-2);color:var(--tx2)}
@@ -568,7 +587,7 @@ const CATS = {
   ROMAN: { label: 'Romans',            court: 'Romans', unit: 'roman', icon: 'book',    blk: 'romans', obj: 'romans' },
 };
 const CAT_LIST = ['JEUX', 'BD', 'ROMAN'];
-const STATUTS = { non_commence: 'Non commencé', en_cours: 'En cours', termine: 'Terminé', abandonne: 'Abandonné', inconnu: 'Inconnu' };
+const STATUTS = { non_commence: 'Non commencé', en_cours: 'En cours', en_pause: 'En pause', termine: 'Terminé', abandonne: 'Abandonné', inconnu: 'Inconnu' };
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const MOIS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const PLAT_HUE = { PC: 205, PS5: 232, PS4: 222, PS3: 215, 'PS VITA': 250, SWITCH: 355, '3DS': 340, 'WII U': 195, XBOX: 140, 'XBOX ONE': 130, 'XBOX 360': 120, ANDROID: 100, IOS: 270 };
@@ -666,7 +685,7 @@ function parseData(text) {
   const bad = [];
   for (const [k, pre] of [['jeux', 'g'], ['bd', 'b'], ['romans', 'r']]) d.backlog[k] = d.backlog[k].filter(isObj).map(it => {
     fixId(it, pre); str(it, 'titre', 'Sans titre');
-    for (const k of ['joueLe', 'commenceLe']) if (it[k] != null && !(typeof it[k] === 'string' && /^\d{4}-\d{2}-\d{2}/.test(it[k]))) delete it[k]; it.statut = oneOf(it.statut, ['non_commence', 'en_cours'], 'non_commence'); it.priorite = num(it.priorite);
+    for (const k of ['joueLe', 'commenceLe', 'veilleLe']) if (it[k] != null && !(typeof it[k] === 'string' && /^\d{4}-\d{2}-\d{2}/.test(it[k]))) delete it[k]; it.statut = oneOf(it.statut, ['non_commence', 'en_cours', 'en_pause'], 'non_commence'); it.priorite = num(it.priorite);
     if (k === 'jeux') { if (it.objectif != null && !['main', 'mainPlus', 'complet'].includes(it.objectif)) delete it.objectif; str(it, 'plateforme', 'AUTRE'); const h = isObj(it.hltb) ? it.hltb : {}; it.hltb = { main: num(h.main), mainPlus: num(h.mainPlus), complet: num(h.complet) }; it.tempsJoue = num(it.tempsJoue) || 0; }
     else { str(it, 'serie', null); it.tome = num(it.tome); }
     return it; });
@@ -678,6 +697,7 @@ function parseData(text) {
     if (b.note != null) { const n = num(b.note); if (n == null) delete b.note; else b.note = Math.max(0, Math.min(100, Math.round(n))); }
     if (b.avis != null && typeof b.avis !== 'string') b.avis = String(b.avis);
     if (b.tempsHeures != null) b.tempsHeures = num(b.tempsHeures);
+    if (b.serie != null) str(b, 'serie', null); if (b.tome != null) { b.tome = num(b.tome); if (b.tome == null) delete b.tome; }
     return b; });
   if (bad.length) fail(`catégorie inconnue pour ${bad.length > 1 ? bad.length + ' titres' : '1 titre'} de l’historique : ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}. Catégories possibles : JEUX, BD, ROMAN.`);
   d.achats = d.achats.filter(isObj).map(a => { fixId(a, 'a'); str(a, 'titre', 'Sans titre'); a.etat = oneOf(a.etat, ['commande', 'non_commande'], 'non_commande'); a.priorite = num(a.priorite); return a; });
@@ -1191,7 +1211,7 @@ function render(fresh = false) {
   v.innerHTML = (VIEWS[S.view] || VIEWS.accueil)();
   animateRings(v); if (S.view === 'export') expDraw(); window.scrollTo(0, y);
 }
-function go(id) { S.view = id; history.replaceState(null, '', '#' + id); render(true); window.scrollTo(0, 0); }
+function go(id) { selStop(); S.view = id; history.replaceState(null, '', '#' + id); render(true); window.scrollTo(0, 0); }
 
 /* ───────────── Accueil ───────────── */
 const fmt1 = v => String(Math.round(v * 10) / 10).replace('.', ',');
@@ -1297,6 +1317,7 @@ VIEWS.accueil = function () {
   const pr = d.profil, who = pr.pseudo ? `${hello}, <span class="pseudo">${esc(pr.pseudo)}</span>` : hello;
   return `<header class="page-head hello">${pr.avatar ? `<img class="avatar" src="${esc(pr.avatar)}" alt="Avatar de ${esc(pr.pseudo || 'toi')}">` : ''}<div style="min-width:0"><h1>${who}</h1><p class="sub">${dateTxt} · ${fmtPct(yearFrac(YEAR))} de l’année écoulée</p></div><div class="row"><button class="btn" data-act="goals">${ic('target')}Objectifs ${YEAR}</button></div></header>
   <section class="hero">${heroGame()}<div class="mini-picks">${miniReading('BD')}${miniReading('ROMAN')}</div></section>
+  ${todoBlock()}
   <div class="sec-title"><h2>Objectifs ${YEAR}</h2><p>Le trait clair sur l’anneau marque où tu devrais en être à cette date.</p></div>
   <section class="grid g3">${CAT_LIST.map(objCard).join('')}</section>
   <div class="sec-title"><h2>Backlog en chiffres</h2></div>
@@ -1325,10 +1346,11 @@ function hltbCell(g, k, l, keyRef = refKey(g)) {
   return `<button type="button" class="hc ${on ? 'ref' : ''} ${own ? 'own' : ''}" data-act="set-obj" data-id="${g.id}" data-k="${k}" ${v == null ? 'disabled' : ''} title="${esc(tip)}" aria-pressed="${on}">${l}${own ? ' <span class="tgt">●</span>' : ''}<b class="num">${fmtH(v)}</b></button>`;
 }
 
+const sidAttr = id => ` data-sid="${esc(id)}"${S.sel?.on && S.sel.ids.has(id) ? ' data-sel="1"' : ''}`;
 function gameCard(x, rankMode) {
   const g = x.it, r = refH(g), p = pctGame(g), keyRef = refKey(g);
   const cell = (k, l) => hltbCell(g, k, l, keyRef);
-  return `<article class="gcard glass k-JEUX" style="--pc:${platColor(g.plateforme)}">
+  return `<article${sidAttr(g.id)} class="gcard glass k-JEUX" style="--pc:${platColor(g.plateforme)}">
     <div class="gtop"><div style="min-width:0"><h3>${esc(g.titre)}</h3>
       <div class="metas"><span class="pill dot" style="--pc:${platColor(g.plateforme)}">${esc(g.plateforme || '—')}</span>${prioPill(g.priorite)}${statPill(g.statut)}</div></div>${sdial(x.score, 'JEUX', 48)}</div>
     <div>
@@ -1368,7 +1390,7 @@ VIEWS.jeux = function () {
   return `${head('Jeux vidéo', `${plural(ov.backlog, 'jeu')} au backlog · ${fmtH(ov.tempsRestant)} restantes`, `<button class="btn primary" data-act="add" data-cat="JEUX">${ic('plus')}Ajouter un jeu</button>`)}
   <div class="toolbar"><label class="search">${ic('search')}<input class="input" data-in="q" data-cat="JEUX" placeholder="Rechercher un jeu…" value="${esc(f.q)}" aria-label="Rechercher un jeu"></label>
     <select class="select" data-ch="sort" data-cat="JEUX" style="width:auto" aria-label="Trier">${[['score', 'Backlog Score'], ['titre', 'Titre (A→Z)'], ['restant', 'Temps restant'], ['progression', 'Progression'], ['priorite', 'Priorité'], ['main', 'Durée Main (courte → longue)'], ['mainPlus', 'Durée Main + (courte → longue)'], ['complet', 'Durée 100 % (courte → longue)']].map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>Trier : ${l}</option>`).join('')}</select>
-    ${[['tous', 'Tous'], ['en_cours', 'En cours'], ['non_commence', 'Non commencés'], ...(blk('JEUX').some(g => !hasHltb(g)) || f.statut === 'sans_duree' ? [['sans_duree', `Sans durée · ${blk('JEUX').filter(g => !hasHltb(g)).length}`]] : [])].map(([v, l]) => chip('set-statut', `data-cat="JEUX" data-v="${v}"`, f.statut === v, l)).join('')}</div>
+    ${[['tous', 'Tous'], ['en_cours', 'En cours'], ...(blk('JEUX').some(g => g.statut === 'en_pause') || f.statut === 'en_pause' ? [['en_pause', 'En pause']] : []), ['non_commence', 'Non commencés'], ...(blk('JEUX').some(g => !hasHltb(g)) || f.statut === 'sans_duree' ? [['sans_duree', `Sans durée · ${blk('JEUX').filter(g => !hasHltb(g)).length}`]] : [])].map(([v, l]) => chip('set-statut', `data-cat="JEUX" data-v="${v}"`, f.statut === v, l)).join('')}</div>
   <div class="toolbar">${[1, 2, 3].map(p => chip('tog', `data-cat="JEUX" data-k="prio" data-v="${p}"`, f.prio.has(p), `${ic('flame')}${esc(prioLabel(p))}`)).join('')}<span class="faint">|</span>
     ${plats.map(([p, n]) => chip('tog', `data-cat="JEUX" data-k="plat" data-v="${esc(p)}"`, f.plat.has(p), `${esc(p)} <span class="faint num">${n}</span>`)).join('')}
     ${f.q || f.plat.size || f.prio.size || f.statut !== 'tous' ? `<button class="btn ghost sm" data-act="reset" data-cat="JEUX">Réinitialiser</button>` : ''}<span class="spacer"></span>${vueSwitch('JEUX')}</div>
@@ -1376,7 +1398,7 @@ VIEWS.jeux = function () {
 };
 
 /* ───────────── Affichage en liste (tableau) ───────────── */
-const vueSwitch = cat => `<div class="seg vue-sw" role="group" aria-label="Affichage">${[['cartes', 'Cartes', 'layers'], ['liste', 'Liste', 'history']].map(([v, l, i]) => `<button class="chip" data-act="set-vue" data-cat="${cat}" data-v="${v}" aria-pressed="${S.f[cat].vue === v}" title="Affichage en ${l.toLowerCase()}">${v === 'liste' ? '<svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>' : '<svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>'}<span>${l}</span></button>`).join('')}</div>`;
+const vueSwitch = cat => `<button class="btn sm" data-act="sel-start" data-cat="${cat}" title="Choisir plusieurs titres pour les modifier ou les supprimer d'un coup">${ic('check')}Sélectionner</button><div class="seg vue-sw" role="group" aria-label="Affichage">${[['cartes', 'Cartes', 'layers'], ['liste', 'Liste', 'history']].map(([v, l, i]) => `<button class="chip" data-act="set-vue" data-cat="${cat}" data-v="${v}" aria-pressed="${S.f[cat].vue === v}" title="Affichage en ${l.toLowerCase()}">${v === 'liste' ? '<svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>' : '<svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>'}<span>${l}</span></button>`).join('')}</div>`;
 /** En-tête triable : un clic trie la liste sur cette colonne (mêmes tris que le menu). */
 const th = (cat, label, key, cls = '') => key ? `<th class="${cls}"><button class="thb ${S.f[cat].sort === key ? 'on' : ''}" data-act="sort-col" data-cat="${cat}" data-v="${key}">${label}${S.f[cat].sort === key ? ' ▾' : ''}</button></th>` : `<th class="${cls}">${label}</th>`;
 const scoreCell = (x, cat) => `<td class="num sc"><span class="scb" style="--w:${Math.round(x.score)}%;--col:${catVar(cat)}"><i></i></span><b>${Math.round(x.score)}</b></td>`;
@@ -1384,8 +1406,8 @@ function tableJeux(l, rk) {
   return `<div class="dtable-wrap glass"><table class="dtable k-JEUX"><thead><tr>${th('JEUX', 'n°', '', 'c-n')}${th('JEUX', 'Titre', 'titre')}${th('JEUX', 'Priorité', 'priorite', 'opt')}
     ${th('JEUX', 'Main', 'main', 'opt c-h')}${th('JEUX', 'Main +', 'mainPlus', 'opt c-h')}${th('JEUX', '100 %', 'complet', 'opt c-h')}${th('JEUX', 'Avancement', 'progression', 'opt2')}${th('JEUX', 'Reste', 'restant', 'num')}${th('JEUX', 'Score', 'score', 'num')}<th class="c-act"><span class="sr">Actions</span></th></tr></thead><tbody>
     ${l.map(x => { const g = x.it, p = pctGame(g), kr = refKey(g);
-      return `<tr><td class="num faint c-n">${rk.get(g.id)}</td>
-        <td class="c-t"><button class="tlink" data-act="open" data-cat="JEUX" data-id="${g.id}">${esc(g.titre)}</button>${g.statut === 'en_cours' ? ' <span class="pill s-en_cours mini-pill">En cours</span>' : ''}<span class="sub always"><i class="pdot" style="--pc:${platColor(g.plateforme)}"></i>${esc(g.plateforme || '—')}</span></td>
+      return `<tr${sidAttr(g.id)}><td class="num faint c-n">${rk.get(g.id)}</td>
+        <td class="c-t"><button class="tlink" data-act="open" data-cat="JEUX" data-id="${g.id}">${esc(g.titre)}</button>${g.statut === 'en_cours' ? ' <span class="pill s-en_cours mini-pill">En cours</span>' : g.statut === 'en_pause' ? ' <span class="pill s-en_pause mini-pill">En pause</span>' : ''}<span class="sub always"><i class="pdot" style="--pc:${platColor(g.plateforme)}"></i>${esc(g.plateforme || '—')}</span></td>
         <td class="opt">${g.priorite ? `<span class="pill p${g.priorite}">${ic('flame')}${esc(prioLabel(g.priorite))}</span>` : ''}</td>
         ${HLTB_KEYS.map(k => `<td class="opt c-h"><span class="hltb hmini">${hltbCell(g, k, '', kr)}</span></td>`).join('')}
         <td class="opt2"><div class="pbar"><div class="bar"><i style="--w:${p * 100}%;--col:var(--c-jeux)"></i></div><span class="num">${fmtH(g.tempsJoue || 0)} · ${refH(g) != null ? fmtPct(p) : '—'}</span></div></td>
@@ -1400,7 +1422,7 @@ function tableShelf(cat, l) {
   l = [...l].sort(sorts[f.sort] || sorts.serie);
   return `<div class="dtable-wrap glass"><table class="dtable k-${cat}"><thead><tr>${th(cat, 'n°', '', 'c-n')}${th(cat, 'Titre', 'titre')}${th(cat, 'Série', 'serie', 'opt')}<th class="num opt">Tome</th><th class="opt2">Priorité</th><th class="opt2">Statut</th><th class="opt2">Ajouté le</th>${th(cat, 'Score', 'score', 'num')}<th class="c-act"><span class="sr">Actions</span></th></tr></thead><tbody>
     ${l.map(x => { const b = x.it, next = x.eligible && b.serie;
-      return `<tr class="${next ? 'is-next' : ''}"><td class="num faint c-n">${rk.get(b.id)}</td>
+      return `<tr${sidAttr(b.id)} class="${next ? 'is-next' : ''}"><td class="num faint c-n">${rk.get(b.id)}</td>
         <td class="c-t"><button class="tlink" data-act="open" data-cat="${cat}" data-id="${b.id}">${esc(b.titre)}</button><span class="sub">${b.serie ? esc(b.serie) + (b.tome != null ? ' · tome ' + b.tome : '') : (cat === 'BD' ? 'One-shot' : 'Roman isolé')}${next ? ' · prochain' : ''}</span></td>
         <td class="opt">${b.serie ? esc(b.serie) : '<span class="faint">—</span>'}${next ? ' <span class="pill nx">prochain</span>' : ''}</td><td class="num opt">${b.tome ?? '—'}</td>
         <td class="opt2">${b.priorite ? `<span class="pill p${b.priorite}">${ic('flame')}${esc(prioLabel(b.priorite))}</span>` : '<span class="faint">—</span>'}</td>
@@ -1418,7 +1440,7 @@ function shortTitle(b) {
 }
 function volume(x, cat, flat) {
   const b = x.it, big = flat ? Math.round(x.score) : (b.tome != null ? 'T' + b.tome : '·'), next = x.eligible && !flat && b.serie;
-  return `<button class="vol k-${cat} ${b.statut} ${next ? 'next' : ''}" data-act="open" data-cat="${cat}" data-id="${b.id}" title="${esc(b.titre)}">
+  return `<button${sidAttr(b.id)} class="vol k-${cat} ${b.statut} ${next ? 'next' : ''}" data-act="open" data-cat="${cat}" data-id="${b.id}" title="${esc(b.titre)}">
     <span class="vn num">${big}</span><span class="vt">${esc(flat ? b.titre : shortTitle(b))}${b.statut === 'en_cours' ? '<em>en cours</em>' : next ? '<em class="nx">prochain</em>' : ''}</span></button>`;
 }
 function listShelf(cat) {
@@ -2136,14 +2158,63 @@ function itemSheet(cat, id) {
     <h3 style="margin:20px 0 2px">Backlog Score : <span class="num" style="color:var(--acc)">${Math.round(x.score)}</span> / 100</h3>${whyRows(x.parts)}
     ${x.eligible ? '' : '<p class="faint" style="font-size:.84rem">Pas proposé en priorité : un tome plus ancien de cette série reste à lire.</p>'}
     <div class="acts"><button class="btn ghost" data-act="edit" data-cat="${cat}" data-id="${id}">${ic('edit')}Modifier</button><span class="spacer"></span>
-      ${it.statut === 'en_cours' ? '' : `<button class="btn" data-act="start" data-cat="${cat}" data-id="${id}">${ic('play')}Commencer</button>`}
+      ${it.statut === 'en_cours' ? '' : `<button class="btn" data-act="start" data-cat="${cat}" data-id="${id}">${ic('play')}${it.statut === 'en_pause' ? 'Reprendre' : 'Commencer'}</button>`}
       <button class="btn primary" data-act="finish" data-cat="${cat}" data-id="${id}">${ic('check')}Terminer</button></div>`, { cls: 'k-' + cat });
 }
+
+/* — Séries : un seul format de titre (« Série Tome 12 ») et une seule orthographe par série — */
+/** Titre sans nom : « Tome 23 », « T4 », « 7 »… */
+const BARE_TITLE = /^(?:tome|t|vol\.?|volume|n°|#)?\s*\d{1,4}$/i;
+const bdTitre = (serie, tome) => tome != null ? `${serie} Tome ${tome}` : serie;
+const serieCat = s => /roman/i.test(s.type || '') ? 'ROMAN' : 'BD';
+/** Séries connues pour une catégorie : l'orthographe de la liste « Séries » (lien s'il existe) prime sur celle du backlog. */
+function knownSeries(cat) {
+  const m = new Map(), add = n => { if (n && n.trim() && !m.has(norm(n))) m.set(norm(n), n.trim()); };
+  S.data.series.forEach(s => { if (!cat || serieCat(s) === cat) add(s.lien || s.nom); });
+  for (const c of cat ? [cat] : ['BD', 'ROMAN']) blk(c).forEach(b => add(b.serie));
+  return [...m.values()].sort((a, b) => a.localeCompare(b, 'fr'));
+}
+/** « dandadan », « Boruto Vortex »… → l'orthographe déjà utilisée ; sinon le texte tapé, nettoyé. */
+function canonSerie(name, cat) {
+  const t = String(name || '').trim().replace(/\s{2,}/g, ' '); if (!t) return null;
+  const k = norm(t), hit = knownSeries(cat).find(x => norm(x) === k); if (hit) return hit;
+  const s = S.data.series.find(x => norm(x.nom) === k); return s ? (s.lien || s.nom) : t;
+}
+/** Prochain tome d'une série : le plus grand numéro connu (backlog, historique, dernier tome acheté) + 1. */
+function nextTome(cat, serie) {
+  const k = norm(serie); let m = 0;
+  blk(cat).forEach(b => { if (b.serie && norm(b.serie) === k && b.tome != null) m = Math.max(m, b.tome); });
+  S.data.bibliotheque.forEach(b => { if (b.serie && norm(b.serie) === k && b.tome != null) m = Math.max(m, b.tome); });
+  S.data.series.forEach(x => { if ((norm(x.lien || x.nom) === k || norm(x.nom) === k) && x.tomeAchete != null) m = Math.max(m, x.tomeAchete); });
+  return m + 1;
+}
+/** Un tome ajouté plus récent que le dernier acheté met la série à jour. */
+function bumpSerie(serie, tome) {
+  if (!serie || tome == null) return;
+  const k = norm(serie), s = S.data.series.find(x => norm(x.lien || x.nom) === k || norm(x.nom) === k);
+  if (s && (s.tomeAchete == null || tome > s.tomeAchete)) { s.tomeAchete = tome; s.majLe = isoDate(); }
+}
+const itemPreview = f => {
+  const el = $('#i-prev', f); if (!el) return;
+  const se = f.elements.serie?.value.trim(), to = f.elements.tome?.value.trim();
+  el.textContent = se && to !== '' ? `Titre créé : « ${bdTitre(canonSerie(se, f.dataset.cat), +to)} »` : se ? 'Indique le numéro du tome.' : 'Sans série : le titre est obligatoire (one-shot).';
+};
+document.addEventListener('input', e => {
+  const t = e.target, k = t.dataset?.in; if (k !== 'item-serie' && k !== 'item-tome') return;
+  const f = t.closest('form'); if (!f || f.dataset.form !== 'item') return;
+  const to = f.elements.tome;
+  if (k === 'item-tome') to.dataset.man = '1';
+  else if (!to.dataset.man && !f.dataset.id) {
+    const se = t.value.trim(), known = se && knownSeries(f.dataset.cat).some(x => norm(x) === norm(se));
+    to.value = known ? nextTome(f.dataset.cat, canonSerie(se, f.dataset.cat)) : '';
+  }
+  itemPreview(f);
+});
 
 /* — Ajout / modification d'un titre — */
 function itemForm(cat, id) {
   const it = id ? findItem(cat, id) : {}, c = CATS[cat];
-  const stat = sel('Statut', 'statut', [['non_commence', 'Non commencé'], ['en_cours', 'En cours']], it.statut || 'non_commence');
+  const stat = sel('Statut', 'statut', [['non_commence', 'Non commencé'], ['en_cours', 'En cours'], ...(cat === 'JEUX' ? [['en_pause', 'En pause']] : [])], it.statut || 'non_commence');
   const prio = sel('Priorité', 'priorite', cat === 'JEUX' ? [1, 2, 3].map(p => [p, prioLabel(p)]) : [['', 'Aucune'], ...[1, 2, 3].map(p => [p, prioLabel(p)])], it.priorite ?? (cat === 'JEUX' ? 2 : ''));
   const body = cat === 'JEUX'
     ? `${fld('Titre', 'titre', it.titre, { attrs: 'required' })}
@@ -2152,23 +2223,37 @@ function itemForm(cat, id) {
        ${hltbBlock(it.titre)}
        ${sel('Temps visé pour ce jeu', 'objectif', [['', `Par défaut (${HLTB_LONG[S.data.config.referenceHltb]})`], ...HLTB_KEYS.map(k => [k, HLTB_LONG[k]])], it.objectif || '')}
        <div class="two">${fld('Temps joué (h)', 'tempsJoue', it.tempsJoue || 0, { type: 'number', attrs: 'step="0.5" min="0"' })}${stat}</div>`
-    : `${fld('Titre', 'titre', it.titre, { attrs: 'required' })}
-       <div class="two">${fld('Série', 'serie', it.serie, { hint: 'Optionnel : regroupe les tomes' })}${fld('Tome', 'tome', it.tome, { type: 'number', attrs: 'min="0" step="1"' })}</div>
+    : `<div class="two">${fld('Série', 'serie', it.serie, { attrs: 'list="dl-serie" autocomplete="off" data-in="item-serie"', hint: 'Choisis une série existante ou tape-en une nouvelle.' })}${fld('Tome', 'tome', it.tome, { type: 'number', attrs: 'min="0" step="1" data-in="item-tome"' + (it.tome != null ? ' data-man="1"' : '') })}</div>
+       <datalist id="dl-serie">${knownSeries(cat).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+       ${fld('Titre', 'titre', it.titre, { hint: 'Laisse vide pour une série : le titre est créé tout seul. À remplir seulement pour un one-shot.' })}
+       <p class="hint faint" id="i-prev" style="margin:-6px 0 14px;font-size:.82rem"></p>
        <div class="two">${prio}${stat}</div>`;
   modal(`<form data-form="item" data-cat="${cat}" data-id="${id || ''}"><h2>${id ? 'Modifier' : 'Ajouter'} ${cat === 'JEUX' ? 'un jeu' : cat === 'BD' ? 'une BD' : 'un roman'}</h2><p class="muted" style="margin-bottom:18px">${c.label}</p>${body}
     <div class="acts">${id ? `<button type="button" class="btn danger" data-act="del" data-cat="${cat}" data-id="${id}">${ic('trash')}Supprimer</button>` : ''}<span class="spacer"></span><button type="button" class="btn" data-act="close">Annuler</button><button class="btn primary" type="submit">Enregistrer</button></div></form>`, { cls: 'k-' + cat });
+  if (cat !== 'JEUX') itemPreview($('#modal-root form'));
 }
 FORMS.item = (fd, f) => {
-  const cat = f.dataset.cat, id = f.dataset.id, titre = fd.get('titre').trim(); if (!titre) return;
+  const cat = f.dataset.cat, id = f.dataset.id; let titre = fd.get('titre').trim(), serie = null, tome = null;
+  if (cat === 'JEUX') { if (!titre) return; }
+  else {
+    serie = canonSerie(fd.get('serie'), cat); tome = numOrNull(fd.get('tome'));
+    if (serie && tome == null && !titre) return toast('Indique le numéro du tome.');
+    if (!serie && !titre) return toast('Renseigne la série (avec son tome), ou un titre pour un one-shot.');
+    if (!serie && BARE_TITLE.test(titre)) return toast('Un titre ne peut pas être seulement un numéro : indique la série.');
+    const old = id ? findItem(cat, id) : null;
+    // titre vide, « Tome 23 », ou titre qui était généré avec l'ancienne série / l'ancien tome → on le recrée
+    if (serie && (!titre || BARE_TITLE.test(titre) || (old?.serie && old.tome != null && titre === bdTitre(old.serie, old.tome)))) titre = bdTitre(serie, tome);
+  }
   snap();
   const it = id ? findItem(cat, id) : { id: nextId({ JEUX: 'g', BD: 'b', ROMAN: 'r' }[cat], blk(cat)), ajouteLe: isoDate() };
   const wasStatut = it.statut, wasTime = it.tempsJoue || 0;
   it.titre = titre; it.statut = fd.get('statut');
   it.priorite = fd.get('priorite') === '' ? null : +fd.get('priorite');
   if (cat === 'JEUX') { it.plateforme = fd.get('plateforme').trim().toUpperCase(); it.hltb = { main: numOrNull(fd.get('main')), mainPlus: numOrNull(fd.get('mainPlus')), complet: numOrNull(fd.get('complet')) }; it.tempsJoue = numOrNull(fd.get('tempsJoue')) || 0; const ob = fd.get('objectif'); if (HLTB_KEYS.includes(ob)) it.objectif = ob; else delete it.objectif; if (it.tempsJoue > 0 && it.statut === 'non_commence') it.statut = 'en_cours'; if (it.tempsJoue !== wasTime) it.joueLe = new Date().toISOString(); }
-  else { it.serie = fd.get('serie').trim() || null; it.tome = numOrNull(fd.get('tome')); }
-  if (it.statut === 'en_cours' && wasStatut !== 'en_cours') it.commenceLe = isoDate();
-  if (it.statut !== 'en_cours') delete it.commenceLe;
+  else { it.serie = serie; it.tome = tome; if (!id) bumpSerie(serie, tome); }
+  if (cat === 'JEUX' && wasStatut === 'en_pause' && it.statut === 'en_pause' && it.tempsJoue !== wasTime) it.statut = 'en_cours';   // du temps ajouté = reprise
+  if (it.statut === 'en_cours' && !['en_cours', 'en_pause'].includes(wasStatut)) it.commenceLe = isoDate();
+  if (!['en_cours', 'en_pause'].includes(it.statut)) delete it.commenceLe;
   if (!id) blk(cat).push(it);
   closeModal(); commit(id ? 'Modifications enregistrées' : `« ${titre} » ajouté au backlog`, true);
 };
@@ -2187,15 +2272,28 @@ FORMS.finish = (fd, f, ev) => {
   const cat = f.dataset.cat, id = f.dataset.id, issue = ev.submitter?.value || 'termine', date = fd.get('date') || isoDate();
   snap();
   const arr = blk(cat), i = arr.findIndex(x => x.id === id), it = arr.splice(i, 1)[0];
-  const e = { id: nextId('h', S.data.bibliotheque), titre: it.titre, categorie: cat, support: cat === 'JEUX' ? it.plateforme : null, statut: issue, annee: issue === 'termine' ? +date.slice(0, 4) : null, termineLe: issue === 'termine' ? date : null, source: 'app' };
+  const tt = cat !== 'JEUX' && it.serie && it.tome != null && BARE_TITLE.test(it.titre) ? bdTitre(it.serie, it.tome) : it.titre;
+  const e = { id: nextId('h', S.data.bibliotheque), titre: tt, categorie: cat, support: cat === 'JEUX' ? it.plateforme : null, statut: issue, annee: issue === 'termine' ? +date.slice(0, 4) : null, termineLe: issue === 'termine' ? date : null, source: 'app' };
   if (issue === 'abandonne') e.abandonneLe = date;
+  if (cat !== 'JEUX' && it.serie) { e.serie = it.serie; if (it.tome != null) e.tome = it.tome; }
   const h = numOrNull(fd.get('heures')); if (cat === 'JEUX' && h) e.tempsHeures = h;
   applyNote(e, fd);
   S.data.bibliotheque.push(e); S._idx = null; closeModal();
-  if (issue === 'abandonne') return commit(`« ${it.titre} » classé comme abandonné`, true);
+  if (issue === 'abandonne') return commit(`« ${e.titre} » classé comme abandonné`, true);
   const y = e.annee, o = goalOf(y, cat), n = doneYear(y, cat);
-  commit(`« ${it.titre} » terminé${noteOf(e) != null ? ` (${noteOf(e)} / 100)` : ''}${o ? ` — ${CATS[cat].court} ${y} : ${n} / ${o}` : ''}`, true);
+  setTimeout(() => offerNextTome(e), 500);
+  commit(`« ${e.titre} » terminé${noteOf(e) != null ? ` (${noteOf(e)} / 100)` : ''}${o ? ` — ${CATS[cat].court} ${y} : ${n} / ${o}` : ''}`, true);
 };
+
+/** Après un tome terminé : propose d'ajouter le suivant si la série est toujours en parution et que tu n'as pas encore ce tome. */
+function offerNextTome(e) {
+  if (!e || e.categorie === 'JEUX' || !e.serie || e.tome == null || !S.data) return;
+  const k = norm(e.serie), i = S.data.series.findIndex(x => norm(x.lien || x.nom) === k || norm(x.nom) === k), s = S.data.series[i];
+  if (!s || s.statut === 'termine' || (s.tomeAchete != null && s.tomeAchete > e.tome)) return;
+  const n = e.tome + 1, cat = e.categorie;
+  if (blk(cat).some(b => b.serie && norm(b.serie) === k && b.tome === n)) return;
+  toast(`Tu as acheté le tome ${n} de ${s.lien || s.nom} ?`, () => ACT['serie-plus']({ i: String(i) }), `Ajouter le tome ${n}`);
+}
 
 /* — Objectifs annuels — */
 function goalsModal(year = YEAR) {
@@ -2513,7 +2611,12 @@ const quickPrefs = () => { try { return JSON.parse(localStorage.getItem(QK) || '
 /** « Boruto Tome 7 », « One Piece T108 », « Dune 2 » → { serie, tome } */
 function guessSerie(t) {
   const m = t.match(/^(.+?)\s*[,\-–:]?\s*(?:tome|vol\.?|volume|t\.?)\s*(\d{1,4})\b/i) || t.match(/^(.+?)\s+(\d{1,4})$/);
-  return m ? { serie: m[1].trim(), tome: +m[2] } : null;
+  return m && !BARE_TITLE.test(m[1].trim() + ' 0') && !/^(tome|t|vol\.?|volume)$/i.test(m[1].trim()) ? { serie: m[1].trim(), tome: +m[2] } : null;
+}
+/** Ce que l'ajout rapide comprend : « Kagurabachi 12 » → série + tome ; « Kagurabachi » (série connue) → tome suivant ; sinon one-shot. */
+function parseQuick(cat, t) {
+  const g = guessSerie(t); if (g) return { serie: canonSerie(g.serie, cat), tome: g.tome };
+  const k = knownSeries(cat).find(x => norm(x) === norm(t)); return k ? { serie: k, tome: nextTome(cat, k), auto: true } : null;
 }
 function quickAdd(cat, keepTitle = '') {
   const p = quickPrefs(); cat ||= p.cat || 'JEUX';
@@ -2527,20 +2630,21 @@ function quickAdd(cat, keepTitle = '') {
         <div class="two" style="grid-template-columns:repeat(3,1fr);margin-top:10px">${fld('Main (h)', 'main', '', { type: 'number', attrs: 'step="0.5" min="0"' })}${fld('Main + (h)', 'mainPlus', '', { type: 'number', attrs: 'step="0.5" min="0"' })}${fld('100 % (h)', 'complet', '', { type: 'number', attrs: 'step="0.5" min="0"' })}</div>
         ${hltbBlock(keepTitle)}
         ${sel('Temps visé', 'objectif', [['', `Par défaut (${HLTB_LONG[S.data.config.referenceHltb]})`], ...HLTB_KEYS.map(k => [k, HLTB_LONG[k]])], '')}</details>`
-      : `<p class="hint faint" id="q-serie" style="margin:-6px 0 14px;font-size:.82rem">${quickSerieHint(keepTitle)}</p>`}
+      : `<p class="hint faint" id="q-serie" style="margin:-6px 0 14px;font-size:.82rem">${quickSerieHint(keepTitle.trim(), cat)}</p>`}
     <div class="acts"><span class="spacer"></span><button type="submit" class="btn" name="go" value="more">Ajouter et continuer</button><button class="btn primary" type="submit" name="go" value="close">${ic('plus')}Ajouter</button></div></form>`, { cls: 'k-' + cat });
 }
-const quickSerieHint = t => { const g = guessSerie(t || ''); return g ? `Série détectée : <b>${esc(g.serie)}</b> · tome ${g.tome}` : 'Astuce : « Boruto Tome 7 » range automatiquement le tome dans sa série.'; };
-document.addEventListener('input', e => { if (e.target.dataset?.in === 'quick-t') { const h = $('#q-serie'); if (h) h.innerHTML = quickSerieHint(e.target.value); } });
+const quickSerieHint = (t, cat) => { const g = t ? parseQuick(cat, t) : null; return g ? `Série : <b>${esc(g.serie)}</b> · ${g.auto ? 'tome suivant' : 'tome'} ${g.tome} → « ${esc(bdTitre(g.serie, g.tome))} »` : t ? 'Sans numéro de tome : ajouté comme titre unique (one-shot).' : 'Tape « Kagurabachi 12 » (ou juste le nom d’une série connue) : série et tome sont rangés tout seuls.'; };
+document.addEventListener('input', e => { if (e.target.dataset?.in === 'quick-t') { const h = $('#q-serie'); if (h) h.innerHTML = quickSerieHint(e.target.value.trim(), e.target.closest('form').dataset.cat); } });
 FORMS.quick = (fd, f, ev) => {
   const cat = f.dataset.cat, titre = String(fd.get('titre') || '').trim(); if (!titre) return;
+  if (cat !== 'JEUX' && BARE_TITLE.test(titre)) return toast('Indique la série : « Kagurabachi 12 » par exemple.');
   const p = quickPrefs(); p.cat = cat; snap();
   const it = { id: nextId({ JEUX: 'g', BD: 'b', ROMAN: 'r' }[cat], blk(cat)), titre, statut: 'non_commence', ajouteLe: isoDate() };
   if (cat === 'JEUX') { it.plateforme = String(fd.get('plateforme') || '').trim().toUpperCase() || 'AUTRE'; it.priorite = +fd.get('priorite') || 2; it.hltb = { main: numOrNull(fd.get('main')), mainPlus: numOrNull(fd.get('mainPlus')), complet: numOrNull(fd.get('complet')) }; it.tempsJoue = 0; if (HLTB_KEYS.includes(fd.get('objectif'))) it.objectif = fd.get('objectif'); p.plat = it.plateforme; p.prio = it.priorite; }
-  else { const g = guessSerie(titre); it.serie = g?.serie || null; it.tome = g?.tome ?? null; it.priorite = null; }
+  else { const g = parseQuick(cat, titre); it.serie = g?.serie || null; it.tome = g?.tome ?? null; it.priorite = null; if (g) { it.titre = bdTitre(g.serie, g.tome); bumpSerie(g.serie, g.tome); } }
   blk(cat).push(it); try { localStorage.setItem(QK, JSON.stringify(p)); } catch { /* */ }
   const more = ev.submitter?.value === 'more';
-  commit(`« ${titre} » ajouté au backlog${cat === 'JEUX' && it.hltb.main == null && it.hltb.mainPlus == null && it.hltb.complet == null ? ' : pense à ses durées HowLongToBeat' : ''}`, true);
+  commit(`« ${it.titre} » ajouté au backlog${cat === 'JEUX' && it.hltb.main == null && it.hltb.mainPlus == null && it.hltb.complet == null ? ' : pense à ses durées HowLongToBeat' : ''}`, true);
   if (more) { quickAdd(cat); } else closeModal();
 };
 
@@ -2710,6 +2814,31 @@ const MIGRATIONS = [
     const added = add.filter(a => !have.has(key(a.service))); d.abonnements.push(...added);
     return added.length ? `${added.length} abonnements ajoutés : ${added.map(a => a.service).join(', ')}` : null;
   } },
+  { id: 'titres-2026-12-10', label: 'titres BD harmonisés', run: d => {
+    // 1. séries suivies : une orthographe, pas de lien identique au nom
+    d.series.forEach(s => { if (s.nom === 'DandaDan') s.nom = 'Dandadan'; if (s.lien && norm(s.lien) === norm(s.nom)) delete s.lien; });
+    const canon = new Map(); d.series.forEach(s => canon.set(norm(s.lien || s.nom), s.lien || s.nom)); d.series.forEach(s => { if (!canon.has(norm(s.nom))) canon.set(norm(s.nom), s.lien || s.nom); });
+    const cs = n => n ? (canon.get(norm(n)) || n) : n;
+    let n = 0;
+    // 2. backlog : « Série Tome N » partout où la série et le tome sont connus
+    for (const k of ['bd', 'romans']) d.backlog[k].forEach(x => {
+      if (x.serie) x.serie = cs(x.serie);
+      if (x.serie && x.tome != null) { const t = bdTitre(x.serie, x.tome); if (x.titre !== t) { x.titre = t; n++; } }
+    });
+    // 3. historique saisi dans l'appli : « Tome 17 » retrouve sa série, « Cosmos T3 » devient « Cosmos Tome 3 »
+    const known = { 'Tome 17|2026-11-18': ['Spy X Family', 17], 'Tome 2|2026-11-09': ['Metaphor Refantazio', 2], 'Tome 7|2026-11-15': ['Boruto', 7] };
+    const renameIn = (a, b) => { for (const l of Object.values(d.tops || {})) if (Array.isArray(l)) l.forEach(t => { if (t.titre === a) t.titre = b; }); };
+    d.bibliotheque.forEach(b => {
+      if (b.source !== 'app' || b.categorie === 'JEUX') return;
+      let serie = null, tome = null; const kn = known[b.titre + '|' + b.termineLe];
+      if (kn) [serie, tome] = kn;
+      else { const m = b.titre.match(/^(.*?\S)[\s\-–:]*(?:T|Tome)\s*0*(\d{1,4})$/i); if (m) { serie = cs(m[1]); tome = +m[2]; } }
+      if (!serie) return;
+      const t = bdTitre(serie, tome); if (b.titre !== t) { renameIn(b.titre, t); b.titre = t; n++; }
+      b.serie = serie; b.tome = tome;
+    });
+    return `${n} titres BD mis au format « Série Tome N »`;
+  } },
 ];
 /** Applique les mises à jour pas encore faites sur ces données, puis enregistre (et synchronise). */
 function applyMigrations() {
@@ -2824,6 +2953,13 @@ function ctrlAnalyse() {
     if (b.categorie === 'BD' && /\b(dlc|season pass)\b/i.test(b.titre)) add('Catégorie', `« ${b.titre} » est rangé dans les BD : ce titre ressemble à un jeu.`, { act: 'ctrl-cat', id: b.id, lab: 'Passer en jeu' });
   });
   d.achats.forEach(a => { if (a.date && a.date < today && a.etat !== 'commande') add('Achat', `« ${a.titre} » est sorti le ${fmtDate(a.date)} et n’est pas encore commandé : à commander, ou date à mettre à jour ?`, { act: 'achat-edit', id: a.id, lab: 'Modifier' }); });
+  for (const [k, cat] of [['bd', 'BD'], ['romans', 'ROMAN']]) d.backlog[k].forEach(x => {
+    if (!x.serie) return;
+    const c = canonSerie(x.serie, cat);
+    if (c !== x.serie) add('Série', `« ${x.serie} » s’écrit « ${c} » ailleurs dans ton backlog : à harmoniser.`, { act: 'ctrl-serie', cat, id: x.id, lab: 'Harmoniser' });
+    else if (x.tome != null && x.titre !== bdTitre(x.serie, x.tome)) add('Titre', `« ${x.titre} » : série ${x.serie}, tome ${x.tome}. Le titre devrait être « ${bdTitre(x.serie, x.tome)} ».`, { act: 'ctrl-titre', cat, id: x.id, lab: 'Corriger' });
+  });
+  d.bibliotheque.forEach(b => { if (b.categorie !== 'JEUX' && BARE_TITLE.test(b.titre.trim())) add('Titre', `« ${b.titre} » (${b.termineLe ? fmtDate(b.termineLe) : b.annee || 'sans date'}) : titre sans nom de série. À renommer depuis le contrôle des fautes ou à supprimer.`, { act: 'ctrl-del', id: b.id, lab: 'Supprimer' }); });
   d.series.forEach((s, i) => { if (s.lien && norm(s.lien) === norm(s.nom)) add('Série', `« ${s.nom} » : le lien vers le backlog est identique au nom.`, { act: 'serie-edit', i, lab: 'Modifier' }); });
   return R;
 }
@@ -2864,20 +3000,131 @@ const CTRL_ACT = {
   'ctrl-ignore': d => {
     snap(); (S.data.meta.controleIgnores ||= []).push(d.k); commit(null); ctrlModal();
   },
+  'ctrl-titre': d => { const x = findItem(d.cat, d.id); if (!x) return gone(); snap(); x.titre = bdTitre(x.serie, x.tome); commit(`Titre corrigé : « ${x.titre} »`, true); ctrlModal(); },
+  'ctrl-serie': d => { const x = findItem(d.cat, d.id); if (!x) return gone(); snap(); x.serie = canonSerie(x.serie, d.cat); commit(`Série harmonisée : « ${x.serie} »`, true); ctrlModal(); },
   'ctrl-cat': d => {
     const b = libById(d.id); if (!b) return; snap(); b.categorie = 'JEUX'; S._idx = null; commit(`« ${b.titre} » rangé dans les jeux`, true); ctrlModal();
   },
 };
 
+
+/* ═══════════════════════════════════════════════════════════════════════
+   K. SÉLECTION GROUPÉE · TITRES QUI DORMENT · BLOC « À FAIRE »
+   ═══════════════════════════════════════════════════════════════════════ */
+/* — Sélection groupée : « Sélectionner » dans la barre d'outils d'une liste — */
+function selBar() { let b = $('#selbar'); if (!b) { b = document.createElement('div'); b.id = 'selbar'; document.body.append(b); } return b; }
+function paintSelbar() {
+  const n = S.sel?.ids.size || 0, all = $$('#view [data-sid]').length;
+  selBar().innerHTML = `<span class="n">${n ? plural(n, 'sélectionné') : 'Touche les titres à modifier'}</span>
+    <button class="btn sm" data-act="sel-all">${n && n >= all ? 'Aucun' : 'Tout (' + all + ')'}</button>
+    <button class="btn sm primary" data-act="sel-edit" ${n ? '' : 'disabled'}>${ic('edit')}Modifier</button>
+    <button class="btn sm danger" data-act="sel-del" ${n ? '' : 'disabled'}>${ic('trash')}Supprimer</button>
+    <button class="btn sm ghost" data-act="sel-stop">Terminé</button>`;
+}
+function selStop() { if (!S.sel?.on) return; S.sel = { on: false, cat: null, ids: new Set() }; document.body.classList.remove('sel-mode'); $$('#view [data-sel]').forEach(e => e.removeAttribute('data-sel')); }
+function selItems() { return S.sel?.on ? [...S.sel.ids].map(id => findItem(S.sel.cat, id)).filter(Boolean) : []; }
+document.addEventListener('click', e => {
+  if (!S.sel?.on) return;
+  const el = e.target.closest('[data-sid]'); if (!el) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = el.dataset.sid, on = !S.sel.ids.has(id); on ? S.sel.ids.add(id) : S.sel.ids.delete(id);
+  el.toggleAttribute('data-sel', on); paintSelbar();
+}, true);
+FORMS.bulk = (fd) => {
+  const l = selItems(), cat = S.sel.cat; if (!l.length) return closeModal();
+  const prio = fd.get('priorite'), st = fd.get('statut'); if (!prio && !st) return toast('Choisis au moins une modification.');
+  snap();
+  for (const it of l) {
+    if (prio) it.priorite = prio === 'none' ? null : +prio;
+    if (st) {
+      const was = it.statut; it.statut = st;
+      if (st === 'en_cours' && !it.commenceLe) it.commenceLe = isoDate();
+      if (st === 'non_commence') delete it.commenceLe;
+      if (st === 'en_cours' && was === 'en_pause') { /* reprise : on garde la date de début */ }
+    }
+  }
+  closeModal(); selStop(); commit(`${plural(l.length, 'titre modifié', 'titres modifiés')}`, true);
+};
+const SEL_ACT = {
+  'sel-start': d => { S.sel = { on: true, cat: d.cat, ids: new Set() }; document.body.classList.add('sel-mode'); paintSelbar(); toast('Touche les titres à sélectionner, puis choisis une action en bas.'); },
+  'sel-stop': () => selStop(),
+  'sel-all': () => {
+    const els = $$('#view [data-sid]'), allOn = els.length && els.every(e => S.sel.ids.has(e.dataset.sid));
+    els.forEach(e => { allOn ? S.sel.ids.delete(e.dataset.sid) : S.sel.ids.add(e.dataset.sid); e.toggleAttribute('data-sel', !allOn); }); paintSelbar();
+  },
+  'sel-edit': () => {
+    const l = selItems(), cat = S.sel?.cat; if (!l.length) return toast('Sélectionne d’abord au moins un titre.');
+    modal(`<form data-form="bulk"><h2>Modifier ${plural(l.length, 'titre')}</h2><p class="muted" style="margin-bottom:16px">Seuls les champs que tu changes sont modifiés.</p>
+      ${sel('Priorité', 'priorite', [['', '— inchangée —'], ...(cat === 'JEUX' ? [] : [['none', 'Aucune']]), ...[1, 2, 3].map(p => [p, prioLabel(p)])], '')}
+      ${sel('Statut', 'statut', [['', '— inchangé —'], ['non_commence', 'Non commencé'], ['en_cours', 'En cours'], ...(cat === 'JEUX' ? [['en_pause', 'En pause']] : [])], '')}
+      <div class="acts"><span class="spacer"></span><button type="button" class="btn" data-act="close">Annuler</button><button class="btn primary" type="submit">Appliquer</button></div></form>`, { cls: 'k-' + cat });
+  },
+  'sel-del': () => {
+    const l = selItems(), cat = S.sel?.cat; if (!l.length) return toast('Sélectionne d’abord au moins un titre.');
+    snap(); const ids = new Set(l.map(x => x.id)); S.data.backlog[{ JEUX: 'jeux', BD: 'bd', ROMAN: 'romans' }[cat]] = blk(cat).filter(x => !ids.has(x.id));
+    selStop(); commit(`${plural(l.length, 'titre supprimé', 'titres supprimés')} du backlog`, true);
+  },
+};
+
+/* — Titres qui dorment — */
+const DORM = { cours: 45, pause: 120, attente: 180 };   // jours sans activité avant de t'en parler
+/** Titres « en cours » sans activité, jeux en pause depuis longtemps, titres qui attendent depuis des mois.
+ *  Les titres importés d'Excel (même date d'ajout) ont une ancienneté inconnue : ils ne comptent pas dans « attente ». */
+function dormants() {
+  const d = S.data, imp = d.meta?.migration?.date, out = [], day = v => v ? String(v).slice(0, 10) : null;
+  for (const [cat, k] of [['JEUX', 'jeux'], ['BD', 'bd'], ['ROMAN', 'romans']]) for (const it of d.backlog[k]) {
+    let kind, last, lim;
+    if (it.statut === 'en_cours') { kind = 'cours'; last = day(it.joueLe) || it.commenceLe || it.ajouteLe; lim = DORM.cours; }
+    else if (it.statut === 'en_pause') { kind = 'pause'; last = day(it.joueLe) || it.commenceLe || it.ajouteLe; lim = DORM.pause; }
+    else { if (!it.ajouteLe || it.ajouteLe === imp) continue; kind = 'attente'; last = it.ajouteLe; lim = DORM.attente; }
+    const v = day(it.veilleLe); if (v && (!last || v > last)) last = v;
+    const j = daysSince(last); if (j >= lim) out.push({ cat, it, kind, j });
+  }
+  return out.sort((a, b) => b.j - a.j);
+}
+const dormTxt = x => x.kind === 'attente' ? `attend depuis ${plural(x.j, 'jour')}` : `${x.kind === 'pause' ? 'en pause' : 'en cours'} · rien depuis ${plural(x.j, 'jour')}`;
+function dormModal() {
+  const l = dormants();
+  modal(`<h2>Titres qui dorment</h2><p class="muted" style="margin-bottom:14px">« Garder » te laisse tranquille sur ce titre pour un moment. Un jeu en cours n’est signalé qu’après ${DORM.cours} jours sans temps ajouté, un titre en attente après ${DORM.attente} jours.</p>
+    <div class="list">${l.map(x => `<div class="li"><div style="min-width:0"><div class="t">${esc(x.it.titre)}</div><div class="m"><span class="pill">${esc(CATS[x.cat].court)}</span><span class="pill">${esc(dormTxt(x))}</span></div></div>
+      <div class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">
+        ${x.kind === 'pause' ? `<button class="btn sm" data-act="start" data-cat="${x.cat}" data-id="${x.it.id}">${ic('play')}Reprendre</button>` : ''}
+        ${x.kind === 'cours' && x.cat === 'JEUX' ? `<button class="btn sm" data-act="dorm-pause" data-id="${x.it.id}">Mettre en pause</button>` : ''}
+        <button class="btn sm" data-act="dorm-keep" data-cat="${x.cat}" data-id="${x.it.id}">Garder</button>
+        <button class="btn sm ghost" data-act="finish" data-cat="${x.cat}" data-id="${x.it.id}" title="Terminer ou abandonner">${ic('check')}</button></div></div>`).join('') || empty('check', 'Rien ne dort : tout est à jour.')}</div>
+    <div class="acts"><span class="spacer"></span><button class="btn" data-act="close">Fermer</button></div>`, { wide: true });
+}
+Object.assign(SEL_ACT, {
+  dormants: () => dormModal(),
+  'dorm-keep': d => { const it = findItem(d.cat, d.id); if (!it) return gone(); snap(); it.veilleLe = isoDate(); commit(`« ${it.titre} » : on t’en reparle plus tard`, true); dormants().length ? dormModal() : closeModal(); },
+  'dorm-pause': d => { const it = findItem('JEUX', d.id); if (!it) return gone(); snap(); it.statut = 'en_pause'; commit(`« ${it.titre} » mis en pause`, true); dormants().length ? dormModal() : closeModal(); },
+});
+
+/* — Accueil : ce qui demande une action — */
+function todoBlock() {
+  const d = S.data, today = isoDate(), rows = [], row = (t, m, btn) => `<div class="li"><div style="min-width:0"><div class="t">${esc(t)}</div><div class="m">${m}</div></div><div class="row" style="gap:4px;flex-wrap:nowrap">${btn}</div></div>`;
+  const dz = dormants();
+  if (dz.length) rows.push(row(`${plural(dz.length, 'titre')} ${dz.length > 1 ? 'qui dorment' : 'qui dort'}`, `<span class="pill">${esc(dz.slice(0, 3).map(x => x.it.titre).join(' · '))}${dz.length > 3 ? '…' : ''}</span>`, `<button class="btn sm" data-act="dormants">Voir</button>`));
+  const nxt = ['BD', 'ROMAN'].flatMap(cat => ranked(cat).filter(x => x.eligible && x.it.serie && x.it.statut !== 'en_cours').slice(0, 2).map(x => ({ cat, x }))).sort((a, b) => b.x.score - a.x.score).slice(0, 3);
+  for (const { cat, x } of nxt) rows.push(row(x.it.titre, `<span class="pill">${esc(CATS[cat].court)}</span><span class="pill">prochain de sa série</span>`, `<button class="btn sm primary" data-act="start" data-cat="${cat}" data-id="${x.it.id}">${ic('play')}Commencer</button>`));
+  const cmd = d.achats.filter(a => a.etat === 'commande'), out = d.achats.filter(a => a.etat !== 'commande' && a.date && a.date <= today);
+  if (cmd.length) rows.push(row(`${plural(cmd.length, 'achat commandé', 'achats commandés')}`, `<span class="pill">${esc(cmd.slice(0, 2).map(a => a.titre).join(' · '))}${cmd.length > 2 ? '…' : ''}</span>`, `<button class="btn sm" data-act="go" data-v="achats">Voir</button>`));
+  if (out.length) rows.push(row(`${plural(out.length, 'achat sorti', 'achats sortis')} à commander`, `<span class="pill">${esc(out.slice(0, 2).map(a => a.titre).join(' · '))}${out.length > 2 ? '…' : ''}</span>`, `<button class="btn sm" data-act="go" data-v="achats">Voir</button>`));
+  const lim = new Date(); lim.setDate(lim.getDate() + 30); const lim30 = isoDate(lim);
+  const due = d.abonnements.filter(a => a.statut === 'abonne' && a.echeance && a.echeance <= lim30);
+  if (due.length) rows.push(row(`${plural(due.length, 'abonnement')} à renouveler ou échu${due.length > 1 ? 's' : ''}`, `<span class="pill">${esc(due.slice(0, 3).map(a => a.service).join(' · '))}${due.length > 3 ? '…' : ''}</span>`, `<button class="btn sm" data-act="go" data-v="abonnements">Voir</button>`));
+  return rows.length ? `<div class="sec-title"><h2>À faire</h2><p>Ce qui demande une décision ou une action.</p></div><section class="glass pad todo"><div class="list">${rows.join('')}</div></section>` : '';
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
    G. ACTIONS, ÉVÉNEMENTS & DÉMARRAGE
    Les boutons portent data-act="nom" ; ACT[nom] est appelée par la délégation.
    ═══════════════════════════════════════════════════════════════════════ */
-function toast(msg, undo) {
+function toast(msg, undo, label = 'Annuler') {
   const t = document.createElement('div'); t.className = 'toast';
-  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button>Annuler</button>' : ''}`; $('#toasts').append(t);
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button>${esc(label)}</button>` : ''}`; $('#toasts').append(t);
   t.querySelector('button')?.addEventListener('click', () => { undo(); t.remove(); });
-  setTimeout(() => t.remove(), undo ? 7000 : 4000);
+  setTimeout(() => t.remove(), undo ? (label === 'Annuler' ? 7000 : 12000) : 4000);
 }
 /** Les données viennent d'être remplacées depuis l'extérieur (GitHub, restauration) : les « Annuler » en attente n'ont plus de sens. */
 function resetUndo() { S.snapshot = null; $$('#toasts .toast button').forEach(b => b.remove()); }
@@ -2904,8 +3151,8 @@ const ACT = {
   add: d => itemForm(d.cat),
   edit: d => findItem(d.cat, d.id) ? itemForm(d.cat, d.id) : gone(),
   finish: d => finishForm(d.cat, d.id),
-  start: d => { if (!findItem(d.cat, d.id)) return gone(); snap(); const it = findItem(d.cat, d.id); it.statut = 'en_cours'; it.commenceLe = isoDate(); closeModal(); commit(`« ${it.titre} » est en cours`, true); },
-  addh: d => { if (!findItem('JEUX', d.id)) return gone(); snap(); const g = findItem('JEUX', d.id); g.tempsJoue = Math.round(((g.tempsJoue || 0) + 1) * 10) / 10; g.joueLe = new Date().toISOString(); if (g.statut === 'non_commence') { g.statut = 'en_cours'; g.commenceLe = isoDate(); } commit(`+1 h sur « ${g.titre} » (${fmtH(g.tempsJoue)})`, true); },
+  start: d => { if (!findItem(d.cat, d.id)) return gone(); snap(); const it = findItem(d.cat, d.id); if (it.statut !== 'en_pause' || !it.commenceLe) it.commenceLe = isoDate(); it.statut = 'en_cours'; closeModal(); commit(`« ${it.titre} » est en cours`, true); },
+  addh: d => { if (!findItem('JEUX', d.id)) return gone(); snap(); const g = findItem('JEUX', d.id); g.tempsJoue = Math.round(((g.tempsJoue || 0) + 1) * 10) / 10; g.joueLe = new Date().toISOString(); if (g.statut === 'non_commence') { g.statut = 'en_cours'; g.commenceLe = isoDate(); } else if (g.statut === 'en_pause') g.statut = 'en_cours'; commit(`+1 h sur « ${g.titre} » (${fmtH(g.tempsJoue)})`, true); },
   del: d => { if (!findItem(d.cat, d.id)) return gone(); snap(); const arr = blk(d.cat), i = arr.findIndex(x => x.id === d.id), [it] = arr.splice(i, 1); closeModal(); commit(`« ${it.titre} » supprimé du backlog`, true); },
   goals: () => goalsModal(),
   'stats-cat': d => { S.stats.cat = d.v; render(); },
@@ -2947,7 +3194,7 @@ const ACT = {
   save, pick: pickFile, cmd: () => { closeModal(); cmdOpen(); }, 'cmd-run': d => cmdRun(+d.i),
   theme: () => { closeModal(); toggleTheme(); }, settings: () => { closeModal(); settingsModal(); },
 };
-Object.assign(ACT, EXP_ACT, FEAT_ACT, CTRL_ACT);
+Object.assign(ACT, EXP_ACT, FEAT_ACT, CTRL_ACT, SEL_ACT);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   if (el.dataset.act === 'mclose-bg' && e.target !== el) return;
