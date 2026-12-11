@@ -20,7 +20,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://api.github.com https://www.googleapis.com https://openlibrary.org https://api.rawg.io; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Backlog</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -177,6 +177,29 @@ body.sel-mode tr[data-sid][data-sel] td{background:color-mix(in srgb,var(--acc,v
 #selbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:80;display:none;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:10px 12px;border-radius:18px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(18px);border:1px solid var(--line-2);box-shadow:var(--shadow)}
 body.sel-mode #selbar{display:flex}
 #selbar .n{font-weight:650;padding:0 6px}
+/* images (jaquettes) */
+.cov{--w:54px;--h:76px;width:var(--w);height:var(--h);object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--glass-2);flex:none;display:block}
+.cov.wide{--w:96px;--h:54px}
+.cov.sm{--w:30px;--h:42px;border-radius:5px;display:inline-block;vertical-align:middle;margin-right:10px} .cov.sm.wide{--w:48px;--h:27px}
+.cov.mini{--w:40px;--h:56px} .cov.mini.wide{--w:64px;--h:36px}
+.cov.hero{--w:92px;--h:128px;border-radius:12px} .cov.hero.wide{--w:200px;--h:112px}
+.cov.sheet{--w:96px;--h:136px;float:right;margin:0 0 10px 16px;border-radius:12px} .cov.sheet.wide{--w:170px;--h:96px}
+.gleft{display:flex;gap:12px;min-width:0;align-items:flex-start}
+.pick .cov.hero{position:absolute;top:22px;right:22px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.pick.has-cov .eyebrow,.pick.has-cov h2{padding-right:176px}
+.pick .cov.hero.wide{--w:150px;--h:84px} .pick .cov.hero:not(.wide){--w:84px;--h:118px}
+@media (max-width:700px){ .pick .cov.hero{display:none} .pick.has-cov .eyebrow,.pick.has-cov h2{padding-right:0} }
+.vol .vimg{width:30px;height:42px;object-fit:cover;border-radius:5px;flex:none;border:1px solid var(--line)}
+.imgrow{display:flex;gap:14px;align-items:center;margin:0 0 16px}
+.imgrow .thumb{width:64px;height:64px;border-radius:12px;border:1px dashed var(--line-2);display:grid;place-items:center;color:var(--tx3);overflow:hidden;flex:none}
+.imgrow .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.imgpanel{border:1px solid var(--line);border-radius:14px;padding:12px;margin:-4px 0 16px;background:var(--glass)}
+.imgres{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin:12px 0 6px}
+.imgres.wide{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.imgres button{all:unset;cursor:pointer;display:grid;gap:4px;font-size:.7rem;line-height:1.25;color:var(--tx2);text-align:center;border-radius:10px;padding:4px;border:1px solid transparent}
+.imgres button:hover,.imgres button:focus-visible{border-color:var(--acc);background:var(--glass-2)}
+.imgres img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:7px;background:var(--glass-2)}
+.imgres.wide img{aspect-ratio:16/9}
 .todo{display:grid;gap:10px}
 .cmdline{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 8px}
 .todo .li{align-items:center}
@@ -686,6 +709,7 @@ function parseData(text) {
   const bad = [];
   for (const [k, pre] of [['jeux', 'g'], ['bd', 'b'], ['romans', 'r']]) d.backlog[k] = d.backlog[k].filter(isObj).map(it => {
     fixId(it, pre); str(it, 'titre', 'Sans titre');
+    if (it.image != null) { const im = String(it.image); if (IMG_OK.test(im) && im.length <= 60000) it.image = im; else delete it.image; }
     for (const k of ['joueLe', 'commenceLe', 'veilleLe']) if (it[k] != null && !(typeof it[k] === 'string' && /^\d{4}-\d{2}-\d{2}/.test(it[k]))) delete it[k]; it.statut = oneOf(it.statut, ['non_commence', 'en_cours', 'en_pause'], 'non_commence'); it.priorite = num(it.priorite);
     if (k === 'jeux') { if (it.objectif != null && !['main', 'mainPlus', 'complet'].includes(it.objectif)) delete it.objectif; str(it, 'plateforme', 'AUTRE'); const h = isObj(it.hltb) ? it.hltb : {}; it.hltb = { main: num(h.main), mainPlus: num(h.mainPlus), complet: num(h.complet) }; it.tempsJoue = num(it.tempsJoue) || 0; }
     else { str(it, 'serie', null); it.tome = num(it.tome); }
@@ -1256,7 +1280,7 @@ function heroGame() {
       <div class="row"><button class="btn primary" data-act="go" data-v="jeux">${ic('gamepad')}Voir mes jeux</button></div></div></article>`;
   const r = refH(g), p = pctGame(g), x = scoreMap('JEUX').get(g.id), kr = refKey(g);
   const others = l.slice(1, 4);
-  return `<article class="pick glass k-JEUX">
+  return `<article class="pick glass k-JEUX${g.image ? ' has-cov' : ''}">
     <div class="dial">${ring({ size: 148, stroke: 11, value: p, cat: 'JEUX', label: 'Avancement ' + fmtPct(p) })}<div class="v"><b class="num">${r != null ? Math.round(p * 100) : '—'}<small>${r != null ? '%' : ''}</small></b><span>joué</span></div></div>
     <div style="min-width:0"><div class="eyebrow">${ic('play')}En cours · jeu vidéo${g.joueLe ? ` · dernière session ${fmtAgo(g.joueLe)}` : ''}</div>
       <h2>${esc(g.titre)}</h2><div class="metas">${x ? itemMetas(x) : ''}</div>
@@ -1264,13 +1288,13 @@ function heroGame() {
       <div class="row"><button class="btn primary" data-act="addh" data-id="${g.id}">${ic('clock')}+1 h</button>
         <button class="btn" data-act="finish" data-cat="JEUX" data-id="${g.id}">${ic('check')}Terminer</button>
         <button class="btn ghost" data-act="open" data-cat="JEUX" data-id="${g.id}">Détails</button></div>
-      ${others.length ? `<div class="also"><span class="faint">Aussi en cours :</span>${others.map(o => `<button class="chip" data-act="open" data-cat="JEUX" data-id="${o.id}">${esc(o.titre)}</button>`).join('')}${l.length > 4 ? `<span class="faint">+${l.length - 4}</span>` : ''}</div>` : ''}</div></article>`;
+      ${others.length ? `<div class="also"><span class="faint">Aussi en cours :</span>${others.map(o => `<button class="chip" data-act="open" data-cat="JEUX" data-id="${o.id}">${esc(o.titre)}</button>`).join('')}${l.length > 4 ? `<span class="faint">+${l.length - 4}</span>` : ''}</div>` : ''}</div>${coverImg(g, 'hero')}</article>`;
 }
 function miniReading(cat) {
   const l = enCoursLecture(cat), b = l[0], c = CATS[cat], page = cat === 'BD' ? 'bd' : 'romans';
   if (!b) return `<article class="mini glass k-${cat} mini-empty" data-act="go" data-v="${page}" tabindex="0" role="button"><div class="mdot">${ic(c.icon)}</div>
     <div><div class="faint" style="font-size:.78rem;color:var(--acc)">${c.court} · en cours</div><h3>Aucune lecture en cours</h3><div class="faint" style="font-size:.82rem">Commence ${cat === 'BD' ? 'une BD' : 'un roman'} depuis ${c.label} pour le retrouver ici.</div></div></article>`;
-  return `<article class="mini glass k-${cat}" data-act="open" data-cat="${cat}" data-id="${b.id}" tabindex="0" role="button"><div class="mdot on">${ic(c.icon)}</div>
+  return `<article class="mini glass k-${cat}" data-act="open" data-cat="${cat}" data-id="${b.id}" tabindex="0" role="button">${b.image ? coverImg(b, 'mini') : `<div class="mdot on">${ic(c.icon)}</div>`}
     <div style="min-width:0"><div class="faint" style="font-size:.78rem;color:var(--acc)">${c.court} · en cours${b.commenceLe ? ' depuis ' + fmtAgo(b.commenceLe).replace(/^le /, 'le ') : ''}</div><h3>${esc(b.titre)}</h3>
       <div class="metas" style="margin:0">${b.serie ? `<span class="pill">${esc(b.serie)}</span>` : ''}${b.tome != null ? `<span class="pill">Tome ${b.tome}</span>` : ''}${l.length > 1 ? `<span class="pill">+${l.length - 1} autre${l.length > 2 ? 's' : ''} en cours</span>` : ''}</div></div></article>`;
 }
@@ -1349,13 +1373,15 @@ function hltbCell(g, k, l, keyRef = refKey(g)) {
   return `<button type="button" class="hc ${on ? 'ref' : ''} ${own ? 'own' : ''}" data-act="set-obj" data-id="${g.id}" data-k="${k}" ${v == null ? 'disabled' : ''} title="${esc(tip)}" aria-pressed="${on}">${l}${own ? ' <span class="tgt">●</span>' : ''}<b class="num">${fmtH(v)}</b></button>`;
 }
 
+/** Image d'un titre. Les jeux ont un visuel paysage (RAWG), les livres une jaquette portrait. */
+const coverImg = (it, size = '') => it && it.image ? `<img class="cov ${size} ${'plateforme' in it ? 'wide' : ''}" src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
 const sidAttr = id => ` data-sid="${esc(id)}"${S.sel?.on && S.sel.ids.has(id) ? ' data-sel="1"' : ''}`;
 function gameCard(x, rankMode) {
   const g = x.it, r = refH(g), p = pctGame(g), keyRef = refKey(g);
   const cell = (k, l) => hltbCell(g, k, l, keyRef);
   return `<article${sidAttr(g.id)} class="gcard glass k-JEUX" style="--pc:${platColor(g.plateforme)}">
-    <div class="gtop"><div style="min-width:0"><h3>${esc(g.titre)}</h3>
-      <div class="metas"><span class="pill dot" style="--pc:${platColor(g.plateforme)}">${esc(g.plateforme || '—')}</span>${prioPill(g.priorite)}${statPill(g.statut)}</div></div>${sdial(x.score, 'JEUX', 48)}</div>
+    <div class="gtop"><div class="gleft">${coverImg(g)}<div style="min-width:0"><h3>${esc(g.titre)}</h3>
+      <div class="metas"><span class="pill dot" style="--pc:${platColor(g.plateforme)}">${esc(g.plateforme || '—')}</span>${prioPill(g.priorite)}${statPill(g.statut)}</div></div></div>${sdial(x.score, 'JEUX', 48)}</div>
     <div>
       <div class="hltb">${cell('main', 'Main')}${cell('mainPlus', 'Main +')}${cell('complet', '100 %')}</div>
       ${r == null ? `<div class="prog"><span>Durée inconnue</span><b>${fmtH(g.tempsJoue || 0)} joué</b></div><div class="bar"></div>`
@@ -1410,7 +1436,7 @@ function tableJeux(l, rk) {
     ${th('JEUX', 'Main', 'main', 'opt c-h')}${th('JEUX', 'Main +', 'mainPlus', 'opt c-h')}${th('JEUX', '100 %', 'complet', 'opt c-h')}${th('JEUX', 'Avancement', 'progression', 'opt2')}${th('JEUX', 'Reste', 'restant', 'num')}${th('JEUX', 'Score', 'score', 'num')}<th class="c-act"><span class="sr">Actions</span></th></tr></thead><tbody>
     ${l.map(x => { const g = x.it, p = pctGame(g), kr = refKey(g);
       return `<tr${sidAttr(g.id)}><td class="num faint c-n">${rk.get(g.id)}</td>
-        <td class="c-t"><button class="tlink" data-act="open" data-cat="JEUX" data-id="${g.id}">${esc(g.titre)}</button>${g.statut === 'en_cours' ? ' <span class="pill s-en_cours mini-pill">En cours</span>' : g.statut === 'en_pause' ? ' <span class="pill s-en_pause mini-pill">En pause</span>' : ''}<span class="sub always"><i class="pdot" style="--pc:${platColor(g.plateforme)}"></i>${esc(g.plateforme || '—')}</span></td>
+        <td class="c-t">${coverImg(g, 'sm')}<button class="tlink" data-act="open" data-cat="JEUX" data-id="${g.id}">${esc(g.titre)}</button>${g.statut === 'en_cours' ? ' <span class="pill s-en_cours mini-pill">En cours</span>' : g.statut === 'en_pause' ? ' <span class="pill s-en_pause mini-pill">En pause</span>' : ''}<span class="sub always"><i class="pdot" style="--pc:${platColor(g.plateforme)}"></i>${esc(g.plateforme || '—')}</span></td>
         <td class="opt">${g.priorite ? `<span class="pill p${g.priorite}">${ic('flame')}${esc(prioLabel(g.priorite))}</span>` : ''}</td>
         ${HLTB_KEYS.map(k => `<td class="opt c-h"><span class="hltb hmini">${hltbCell(g, k, '', kr)}</span></td>`).join('')}
         <td class="opt2"><div class="pbar"><div class="bar"><i style="--w:${p * 100}%;--col:var(--c-jeux)"></i></div><span class="num">${fmtH(g.tempsJoue || 0)} · ${refH(g) != null ? fmtPct(p) : '—'}</span></div></td>
@@ -1426,7 +1452,7 @@ function tableShelf(cat, l) {
   return `<div class="dtable-wrap glass"><table class="dtable k-${cat}"><thead><tr>${th(cat, 'n°', '', 'c-n')}${th(cat, 'Titre', 'titre')}${th(cat, 'Série', 'serie', 'opt')}<th class="num opt">Tome</th><th class="opt2">Priorité</th><th class="opt2">Statut</th><th class="opt2">Ajouté le</th>${th(cat, 'Score', 'score', 'num')}<th class="c-act"><span class="sr">Actions</span></th></tr></thead><tbody>
     ${l.map(x => { const b = x.it, next = x.eligible && b.serie;
       return `<tr${sidAttr(b.id)} class="${next ? 'is-next' : ''}"><td class="num faint c-n">${rk.get(b.id)}</td>
-        <td class="c-t"><button class="tlink" data-act="open" data-cat="${cat}" data-id="${b.id}">${esc(b.titre)}</button><span class="sub">${b.serie ? esc(b.serie) + (b.tome != null ? ' · tome ' + b.tome : '') : (cat === 'BD' ? 'One-shot' : 'Roman isolé')}${next ? ' · prochain' : ''}</span></td>
+        <td class="c-t">${coverImg(b, 'sm')}<button class="tlink" data-act="open" data-cat="${cat}" data-id="${b.id}">${esc(b.titre)}</button><span class="sub">${b.serie ? esc(b.serie) + (b.tome != null ? ' · tome ' + b.tome : '') : (cat === 'BD' ? 'One-shot' : 'Roman isolé')}${next ? ' · prochain' : ''}</span></td>
         <td class="opt">${b.serie ? esc(b.serie) : '<span class="faint">—</span>'}${next ? ' <span class="pill nx">prochain</span>' : ''}</td><td class="num opt">${b.tome ?? '—'}</td>
         <td class="opt2">${b.priorite ? `<span class="pill p${b.priorite}">${ic('flame')}${esc(prioLabel(b.priorite))}</span>` : '<span class="faint">—</span>'}</td>
         <td class="opt2">${statPill(b.statut) || '<span class="faint">—</span>'}</td><td class="opt2 faint nw">${b.ajouteLe ? fmtDate(b.ajouteLe) : '—'}</td>${scoreCell(x, cat)}
@@ -1444,7 +1470,7 @@ function shortTitle(b) {
 function volume(x, cat, flat) {
   const b = x.it, big = flat ? Math.round(x.score) : (b.tome != null ? 'T' + b.tome : '·'), next = x.eligible && !flat && b.serie;
   return `<button${sidAttr(b.id)} class="vol k-${cat} ${b.statut} ${next ? 'next' : ''}" data-act="open" data-cat="${cat}" data-id="${b.id}" title="${esc(b.titre)}">
-    <span class="vn num">${big}</span><span class="vt">${esc(flat ? b.titre : shortTitle(b))}${b.statut === 'en_cours' ? '<em>en cours</em>' : next ? '<em class="nx">prochain</em>' : ''}</span></button>`;
+    ${b.image ? `<img class="vimg" src="${esc(b.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span class="vn num">${big}</span><span class="vt">${esc(flat ? b.titre : shortTitle(b))}${b.statut === 'en_cours' ? '<em>en cours</em>' : next ? '<em class="nx">prochain</em>' : ''}</span></button>`;
 }
 function listShelf(cat) {
   const f = S.f[cat], sm = scoreMap(cat);
@@ -2158,7 +2184,7 @@ function itemSheet(cat, id) {
   const hltb = cat === 'JEUX' ? `<div class="hltb" style="margin-top:12px">${HLTB_KEYS.map(k => hltbCell(it, k, HLTB_LAB[k], kr)).join('')}</div>
     <p class="faint obj-line">${objTxt}${it.objectif ? ` <button class="linkbtn" data-act="set-obj" data-id="${it.id}" data-k="">Revenir au réglage par défaut</button>` : ''}<br><span style="font-size:.78rem">Touche Main, Main + ou 100 % pour choisir le temps visé.</span></p>
     ${refH(it) != null ? `<div class="prog"><span class="num">${fmtH(it.tempsJoue || 0)} joué sur ${fmtH(refH(it))}</span><b class="num">${fmtPct(pctGame(it))}</b></div><div class="bar"><i style="--w:${pctGame(it) * 100}%;--col:var(--acc)"></i></div>` : ''}` : '';
-  modal(`<div style="min-width:0"><h2>${esc(it.titre)}</h2><div class="metas" style="margin-top:8px">${itemMetas(x)}</div>${hltb}</div>
+  modal(`${coverImg(it, 'sheet')}<div style="min-width:0"><h2>${esc(it.titre)}</h2><div class="metas" style="margin-top:8px">${itemMetas(x)}</div>${hltb}</div>
     <h3 style="margin:20px 0 2px">Backlog Score : <span class="num" style="color:var(--acc)">${Math.round(x.score)}</span> / 100</h3>${whyRows(x.parts)}
     ${x.eligible ? '' : '<p class="faint" style="font-size:.84rem">Pas proposé en priorité : un tome plus ancien de cette série reste à lire.</p>'}
     <div class="acts"><button class="btn ghost" data-act="edit" data-cat="${cat}" data-id="${id}">${ic('edit')}Modifier</button><span class="spacer"></span>
@@ -2168,6 +2194,7 @@ function itemSheet(cat, id) {
 
 /* — Séries : un seul format de titre (« Série Tome 12 ») et une seule orthographe par série — */
 /** Titre sans nom : « Tome 23 », « T4 », « 7 »… */
+const IMG_OK = /^(?:https:\/\/[^\s"'<>\\]{4,600}|data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+\/=]+)$/;   // adresse https ou petite image intégrée
 const BARE_TITLE = /^(?:tome|t|vol\.?|volume|n°|#)?\s*\d{1,4}$/i;
 const bdTitre = (serie, tome) => tome != null ? `${serie} Tome ${tome}` : serie;
 const serieCat = s => /roman/i.test(s.type || '') ? 'ROMAN' : 'BD';
@@ -2234,8 +2261,8 @@ function itemForm(cat, id) {
        ${fld('Titre', 'titre', it.titre, { hint: 'Laisse vide pour une série : le titre est créé tout seul. À remplir seulement pour un one-shot.' })}
        <p class="hint faint" id="i-prev" style="margin:-6px 0 14px;font-size:.82rem"></p>
        <div class="two">${prio}${stat}</div>`;
-  modal(`<form data-form="item" data-cat="${cat}" data-id="${id || ''}"><h2>${id ? 'Modifier' : 'Ajouter'} ${cat === 'JEUX' ? 'un jeu' : cat === 'BD' ? 'une BD' : 'un roman'}</h2><p class="muted" style="margin-bottom:18px">${c.label}</p>${body}
-    <div class="acts">${id ? `<button type="button" class="btn danger" data-act="del" data-cat="${cat}" data-id="${id}">${ic('trash')}Supprimer</button>` : ''}<span class="spacer"></span><button type="button" class="btn" data-act="close">Annuler</button><button class="btn primary" type="submit">Enregistrer</button></div></form>`, { cls: 'k-' + cat });
+  modal(`<form data-form="item" data-cat="${cat}" data-id="${id || ''}"><h2>${id ? 'Modifier' : 'Ajouter'} ${cat === 'JEUX' ? 'un jeu' : cat === 'BD' ? 'une BD' : 'un roman'}</h2><p class="muted" style="margin-bottom:18px">${c.label}</p>${imgBlock(it)}${body}
+    <div class="acts">${id ? `<button type="button" class="btn danger" data-act="del" data-cat="${cat}" data-id="${id}">${ic('trash')}Supprimer</button>` : ''}<span class="spacer"></span><button type="button" class="btn" data-act="close">Annuler</button>${id && nextNoImg(cat, id) ? `<button type="button" class="btn" data-act="save-next" title="Enregistre, puis ouvre le titre suivant qui n’a pas d’image">Enregistrer · suivant sans image</button>` : ''}<button class="btn primary" type="submit">Enregistrer</button></div></form>`, { cls: 'k-' + cat });
   if (cat !== 'JEUX') itemPreview($('#modal-root form'));
 }
 FORMS.item = (fd, f) => {
@@ -2260,8 +2287,11 @@ FORMS.item = (fd, f) => {
   if (cat === 'JEUX' && wasStatut === 'en_pause' && it.statut === 'en_pause' && it.tempsJoue !== wasTime) it.statut = 'en_cours';   // du temps ajouté = reprise
   if (it.statut === 'en_cours' && !['en_cours', 'en_pause'].includes(wasStatut)) it.commenceLe = isoDate();
   if (!['en_cours', 'en_pause'].includes(it.statut)) delete it.commenceLe;
+  const im = String(fd.get('image') || ''); if (im && IMG_OK.test(im) && im.length <= 60000) it.image = im; else delete it.image;
   if (!id) blk(cat).push(it);
+  const nxt = f.dataset.next ? nextNoImg(cat, id) : null;
   closeModal(); commit(id ? 'Modifications enregistrées' : `« ${titre} » ajouté au backlog`, true);
+  if (nxt) setTimeout(() => itemForm(cat, nxt), 60);
 };
 
 /* — Terminer / abandonner — */
@@ -2422,6 +2452,9 @@ function settingsModal() {
       <div class="field" style="margin:0;flex:1"><label for="f-pseudo">Pseudo</label><input class="input" id="f-pseudo" value="${esc(S.data.profil.pseudo || '')}" data-ch="pseudo" maxlength="32"></div></div>
     <div class="row" style="margin-top:10px"><label class="btn sm">${ic('upload')}${S.data.profil.avatar ? 'Changer l’avatar' : 'Choisir un avatar'}<input type="file" accept="image/*" hidden data-ch="avatar"></label>
       ${S.data.profil.avatar ? `<button class="btn sm ghost" data-act="avatar-del">${ic('x')}Retirer</button>` : ''}</div>
+    <h3 style="margin:20px 0 10px">Images</h3>
+    <div class="field"><label for="f-rawg">Clé RAWG (images des jeux)</label><input class="input" id="f-rawg" data-ch="rawg" value="${esc(rawgKey())}" autocomplete="off" spellcheck="false" placeholder="Colle ta clé gratuite ici">
+      <div class="hint">Clé gratuite sur rawg.io/apidocs. Elle reste sur cet appareil (pas dans data.json). Les BD et romans n’en ont pas besoin.</div></div>
     <h3 style="margin:20px 0 10px">Sauvegardes</h3>
     <p class="muted" style="font-size:.9rem;margin-bottom:10px">${S.data.meta.derniereSauvegarde ? `Dernière sauvegarde locale : <b>${fmtDate(S.data.meta.derniereSauvegarde)}</b>.` : 'Aucune sauvegarde locale pour l’instant.'} Un rappel s’affiche si la dernière date de plus d’un mois.</p>
     <div class="row" style="margin-bottom:6px"><button class="btn" data-act="backup">${ic('download')}Télécharger une sauvegarde</button><button class="btn" data-act="restore">${ic('upload')}Restaurer une sauvegarde</button><button class="btn" data-act="excel">${ic('download')}Export Excel</button><button class="btn" data-act="ctrl">${ic('search')}Contrôler mes données</button></div>
@@ -3129,6 +3162,103 @@ function todoBlock() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
+   L. IMAGES : recherche, adresse collée, fichier
+   ═══════════════════════════════════════════════════════════════════════ */
+const rawgKey = () => { try { return localStorage.getItem('cockpit.rawg') || ''; } catch { return ''; } };
+const IMG = { res: [], seq: 0 };
+const imgBlock = it => `<div class="imgrow"><div class="thumb" id="img-thumb">${it.image ? `<img src="${esc(it.image)}" alt="" referrerpolicy="no-referrer">` : ic('layers')}</div>
+  <div style="flex:1;min-width:0"><div class="faint" style="font-size:.84rem;margin-bottom:8px">Image</div>
+    <div class="row" style="gap:6px"><button type="button" class="btn sm" data-act="img-open">${ic('search')}Chercher</button><label class="btn sm">${ic('upload')}Fichier<input type="file" accept="image/*" hidden data-ch="img-file"></label><button type="button" class="btn sm ghost" data-act="img-clear">${ic('x')}Retirer</button></div></div>
+  <input type="hidden" name="image" value="${esc(it.image || '')}"></div><div id="img-panel"></div>`;
+const imgForm = () => $('#modal-root form[data-form="item"]');
+function imgSet(v) {
+  const f = imgForm(); if (!f) return; f.elements.image.value = v || '';
+  $('#img-thumb').innerHTML = v ? `<img src="${esc(v)}" alt="" referrerpolicy="no-referrer">` : ic('layers');
+}
+/** Titre à chercher : le titre saisi, ou « Série Tome N » quand il n'est pas encore écrit. */
+function imgQuery(f) {
+  const cat = f.dataset.cat; let t = f.elements.titre.value.trim();
+  if (cat !== 'JEUX') { const se = f.elements.serie.value.trim(), to = f.elements.tome.value.trim(); if (se && (!t || BARE_TITLE.test(t))) t = bdTitre(canonSerie(se, cat), to !== '' ? +to : null); }
+  return t;
+}
+async function fetchJson(url) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 9000);
+  try { const r = await fetch(url, { signal: c.signal, referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); }
+}
+const https = u => String(u || '').replace(/^http:\/\//i, 'https://');
+/** Résultats {url, titre, sub}. Jeux : RAWG (clé gratuite). BD / romans : Google Books + Open Library (sans clé). */
+async function searchCovers(cat, q) {
+  const e = encodeURIComponent;
+  if (cat === 'JEUX') {
+    const key = rawgKey(); if (!key) throw Object.assign(new Error('Clé manquante'), { code: 'nokey' });
+    const j = await fetchJson(`https://api.rawg.io/api/games?key=${e(key)}&search=${e(q)}&page_size=10`);
+    return (j.results || []).filter(g => g.background_image).map(g => ({ url: https(g.background_image), titre: g.name, sub: (g.released || '').slice(0, 4) }));
+  }
+  const [gb, ol] = await Promise.allSettled([
+    fetchJson(`https://www.googleapis.com/books/v1/volumes?q=${e(q)}&maxResults=10&printType=books`),
+    fetchJson(`https://openlibrary.org/search.json?q=${e(q)}&limit=10&fields=title,cover_i,first_publish_year,author_name`)]);
+  if (gb.status === 'rejected' && ol.status === 'rejected') throw new Error('réseau');
+  const out = [];
+  if (gb.status === 'fulfilled') for (const v of gb.value.items || []) {
+    const l = v.volumeInfo?.imageLinks, u = l?.thumbnail || l?.smallThumbnail; if (!u) continue;
+    out.push({ url: https(u).replace('&edge=curl', ''), titre: v.volumeInfo.title || '', sub: (v.volumeInfo.authors || []).slice(0, 1).join('') + ((v.volumeInfo.publishedDate || '').slice(0, 4) ? ' · ' + v.volumeInfo.publishedDate.slice(0, 4) : '') });
+  }
+  if (ol.status === 'fulfilled') for (const d of ol.value.docs || []) if (d.cover_i) out.push({ url: `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`, titre: d.title || '', sub: (d.author_name || [])[0] || '' });
+  return out;
+}
+async function imgRun() {
+  const f = imgForm(), box = $('#img-res'); if (!f || !box) return;
+  const q = $('#img-q').value.trim(), mine = ++IMG.seq; if (!q) return;
+  box.innerHTML = '<p class="faint" style="margin:10px 0 2px">Recherche…</p>';
+  try {
+    const r = await searchCovers(f.dataset.cat, q); if (mine !== IMG.seq || !$('#img-res')) return;
+    IMG.res = r.filter(x => IMG_OK.test(x.url));
+    box.innerHTML = IMG.res.length
+      ? `<div class="imgres ${f.dataset.cat === 'JEUX' ? 'wide' : ''}">${IMG.res.map((x, i) => `<button type="button" data-act="img-pick" data-n="${i}" title="${esc(x.titre)}"><img src="${esc(x.url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('button').remove()"><span>${esc(x.titre.length > 40 ? x.titre.slice(0, 38) + '…' : x.titre)}${x.sub ? `<br><span class="faint">${esc(x.sub)}</span>` : ''}</span></button>`).join('')}</div>`
+      : '<p class="faint" style="margin:10px 0 2px">Aucun résultat. Essaie un titre plus court, ou colle l’adresse d’une image ci-dessous.</p>';
+  } catch (err) {
+    if (mine !== IMG.seq || !$('#img-res')) return;
+    box.innerHTML = err.code === 'nokey'
+      ? `<p class="muted" style="margin:10px 0 8px;font-size:.88rem">Pour chercher des jeux, il faut une clé gratuite RAWG (rawg.io/apidocs). Colle-la ici, elle reste sur cet appareil :</p><div class="row" style="flex-wrap:nowrap"><input class="input" id="img-key" placeholder="Clé RAWG" autocomplete="off" spellcheck="false"><button type="button" class="btn sm primary" data-act="img-key">Enregistrer</button></div>`
+      : '<p class="faint" style="margin:10px 0 2px">Recherche impossible (pas de réseau, ou service indisponible). Colle l’adresse d’une image ou importe un fichier.</p>';
+  }
+}
+/** Réduit une image importée : 220 px max, JPEG, fond blanc (les PNG transparents). */
+async function shrinkCover(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 220 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+  return c.toDataURL('image/jpeg', .8);
+}
+/** Prochain titre du backlog qui n'a pas d'image (dans l'ordre du Backlog Score). */
+const nextNoImg = (cat, id) => ranked(cat).map(x => x.it).find(b => b.id !== id && !b.image)?.id || null;
+const IMG_ACT = {
+  'img-open': () => {
+    const f = imgForm(), p = $('#img-panel'); if (!f || !p) return;
+    if (p.firstChild) { p.innerHTML = ''; return; }
+    p.innerHTML = `<div class="imgpanel"><div class="row" style="flex-wrap:nowrap"><input class="input" id="img-q" value="${esc(imgQuery(f))}" aria-label="Titre à chercher"><button type="button" class="btn sm primary" data-act="img-go">Chercher</button></div>
+      <div id="img-res"></div>
+      <details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:.86rem">Coller l’adresse d’une image</summary><div class="row" style="flex-wrap:nowrap;margin-top:8px"><input class="input" id="img-url" placeholder="https://…" autocomplete="off" spellcheck="false"><button type="button" class="btn sm" data-act="img-url">Utiliser</button></div></details></div>`;
+    imgRun();
+  },
+  'img-go': () => imgRun(),
+  'img-pick': d => { const r = IMG.res[+d.n]; if (!r) return; imgSet(r.url); $('#img-panel').innerHTML = ''; },
+  'img-url': () => { const v = ($('#img-url')?.value || '').trim(); if (!IMG_OK.test(v) || v.startsWith('data:')) return toast('Colle une adresse qui commence par https://'); imgSet(v); $('#img-panel').innerHTML = ''; },
+  'img-clear': () => imgSet(''),
+  'img-key': () => { const v = ($('#img-key')?.value || '').trim(); if (!v) return; try { localStorage.setItem('cockpit.rawg', v); } catch { return toast('Impossible d’enregistrer la clé sur cet appareil.'); } imgRun(); },
+  'save-next': () => { const f = imgForm(); if (!f) return; f.dataset.next = '1'; f.requestSubmit(); },
+};
+document.addEventListener('change', async e => {
+  const t = e.target, k = t.dataset?.ch;
+  if (k === 'img-file') {
+    const file = t.files?.[0]; if (!file) return;
+    try { const v = await shrinkCover(file); if (v.length > 60000) return toast('Cette image est trop lourde même réduite : choisis-en une autre.'); imgSet(v); $('#img-panel').innerHTML = ''; }
+    catch { toast('Cette image n’a pas pu être lue (essaie un JPEG ou un PNG).'); }
+  } else if (k === 'rawg') { try { localStorage.setItem('cockpit.rawg', t.value.trim()); toast(t.value.trim() ? 'Clé enregistrée sur cet appareil.' : 'Clé retirée.'); } catch { toast('Impossible d’enregistrer la clé sur cet appareil.'); } }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'img-q' || e.target.id === 'img-url' || e.target.id === 'img-key')) { e.preventDefault(); ACT[e.target.id === 'img-q' ? 'img-go' : e.target.id === 'img-url' ? 'img-url' : 'img-key']?.({}); } });
+
+/* ═══════════════════════════════════════════════════════════════════════
    G. ACTIONS, ÉVÉNEMENTS & DÉMARRAGE
    Les boutons portent data-act="nom" ; ACT[nom] est appelée par la délégation.
    ═══════════════════════════════════════════════════════════════════════ */
@@ -3221,7 +3351,7 @@ const ACT = {
   save, pick: pickFile, cmd: () => { closeModal(); cmdOpen(); }, 'cmd-run': d => cmdRun(+d.i),
   theme: () => { closeModal(); toggleTheme(); }, settings: () => { closeModal(); settingsModal(); },
 };
-Object.assign(ACT, EXP_ACT, FEAT_ACT, CTRL_ACT, SEL_ACT);
+Object.assign(ACT, EXP_ACT, FEAT_ACT, CTRL_ACT, SEL_ACT, IMG_ACT);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   if (el.dataset.act === 'mclose-bg' && e.target !== el) return;
