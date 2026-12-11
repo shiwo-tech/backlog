@@ -178,6 +178,7 @@ body.sel-mode tr[data-sid][data-sel] td{background:color-mix(in srgb,var(--acc,v
 body.sel-mode #selbar{display:flex}
 #selbar .n{font-weight:650;padding:0 6px}
 .todo{display:grid;gap:10px}
+.cmdline{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 8px}
 .todo .li{align-items:center}
 
 .pill.p1{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
@@ -701,7 +702,9 @@ function parseData(text) {
     return b; });
   if (bad.length) fail(`catégorie inconnue pour ${bad.length > 1 ? bad.length + ' titres' : '1 titre'} de l’historique : ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}. Catégories possibles : JEUX, BD, ROMAN.`);
   d.achats = d.achats.filter(isObj).map(a => { fixId(a, 'a'); str(a, 'titre', 'Sans titre'); a.etat = oneOf(a.etat, ['commande', 'non_commande'], 'non_commande'); a.priorite = num(a.priorite); return a; });
-  d.series = d.series.filter(isObj).map(x => { str(x, 'nom', 'Série sans nom'); x.statut = oneOf(x.statut, Object.keys(STATUTS), 'inconnu'); x.tomeAchete = num(x.tomeAchete); return x; });
+  d.series = d.series.filter(isObj).map(x => { str(x, 'nom', 'Série sans nom'); x.statut = oneOf(x.statut, Object.keys(STATUTS), 'inconnu'); x.tomeAchete = num(x.tomeAchete);
+    if (Array.isArray(x.commandes)) { x.commandes = [...new Set(x.commandes.map(num).filter(n => n != null && n > 0))].sort((a, b) => a - b); if (!x.commandes.length) delete x.commandes; } else delete x.commandes;
+    return x; });
   d.abonnements = d.abonnements.filter(isObj).map(a => { str(a, 'service', 'Abonnement'); a.statut = oneOf(a.statut, ['abonne', 'resilie'], 'abonne'); a.prix = num(a.prix); return a; });
   for (const y of Object.keys(d.objectifs)) { const o = d.objectifs[y]; if (!/^\d{4}$/.test(y) || !isObj(o)) { delete d.objectifs[y]; continue; } for (const k of Object.keys(o)) { const n = num(o[k]); o[k] = n == null || n < 0 ? null : Math.round(n); } }
   for (const k of Object.keys(d.tops)) {
@@ -1458,7 +1461,7 @@ function listShelf(cat) {
   const cards = [...groups.entries()].sort((a, b) => a[0] === '~' ? 1 : b[0] === '~' ? -1 : a[1].name.localeCompare(b[1].name, 'fr')).map(([k, gr]) => {
     gr.items.sort((a, b) => (a.it.tome ?? 1e9) - (b.it.tome ?? 1e9) || a.it.titre.localeCompare(b.it.titre, 'fr'));
     const s = cat === 'BD' && k !== '~' ? ser.find(s => norm(s.nom) === k) : null;
-    return `<section class="shelf-card glass ${gr.items.length > 3 ? 'wide' : ''}"><div class="shelf-h"><h2>${esc(gr.name)}</h2><span class="faint">${plural(gr.items.length, k === '~' ? 'titre' : 'tome')} en attente</span>${s?.tomeAchete != null ? `<span class="pill">Acheté jusqu’au tome ${s.tomeAchete}</span>` : ''}</div>
+    return `<section class="shelf-card glass ${gr.items.length > 3 ? 'wide' : ''}"><div class="shelf-h"><h2>${esc(gr.name)}</h2><span class="faint">${plural(gr.items.length, k === '~' ? 'titre' : 'tome')} en attente</span>${s?.tomeAchete != null ? `<span class="pill">Reçu jusqu’au tome ${s.tomeAchete}</span>` : ''}</div>
       <div class="shelf">${gr.items.map(x => volume(x, cat, false)).join('')}</div></section>`;
   }).join('');
   return `<div class="shelves">${cards}</div>`;
@@ -1684,11 +1687,12 @@ VIEWS.series = function () {
     return `<article class="scard glass k-BD"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div style="min-width:0;flex:1"><h3>${esc(x.s.nom)}</h3>
         <div class="metas" style="margin:7px 0 0"><span class="pill">${esc(x.s.type || 'Manga')}</span><span class="pill ${cls}">${lab}</span></div></div>
         <button class="btn sm icon ghost" data-act="serie-edit" data-i="${x.i}" aria-label="Modifier">${ic('edit')}</button></div>
-      <div class="nums"><div>Acheté<b class="num">${x.bought != null ? 'T' + x.bought : '—'}</b></div><div>Lu<b class="num">${x.lus != null ? x.lus : '—'}</b></div><div class="wait">À lire<b class="num">${x.wait.length}</b></div></div>
-      ${x.bought ? `<div class="bar" data-tip="${x.lus} tome${x.lus > 1 ? 's' : ''} lu${x.lus > 1 ? 's' : ''} sur ${x.bought} achetés"><i style="--w:${x.pct * 100}%;--col:var(--c-bd)"></i></div>` : ''}
-      ${x.next ? `<p class="faint" style="font-size:.82rem">Prochain à lire : <b style="color:var(--tx)">${esc(x.next.tome != null ? 'tome ' + x.next.tome : x.next.titre)}</b></p>` : '<p class="faint" style="font-size:.82rem">Tu es à jour des tomes achetés.</p>'}
+      <div class="nums"><div>Reçu<b class="num">${x.bought != null ? 'T' + x.bought : '—'}</b></div><div>Lu<b class="num">${x.lus != null ? x.lus : '—'}</b></div><div class="wait">À lire<b class="num">${x.wait.length}</b></div></div>
+      ${x.bought ? `<div class="bar" data-tip="${x.lus} tome${x.lus > 1 ? 's' : ''} lu${x.lus > 1 ? 's' : ''} sur ${x.bought} reçus"><i style="--w:${x.pct * 100}%;--col:var(--c-bd)"></i></div>` : ''}
+      ${(x.s.commandes || []).length ? `<div class="cmdline">${x.s.commandes.map(n => `<span class="pill s-en_pause">T${n} acheté · pas encore reçu</span><button class="btn sm" data-act="serie-recu" data-i="${x.i}" data-n="${n}" title="Le tome ${n} est arrivé : il rejoint le backlog">${ic('check')}Reçu</button><button class="btn sm icon ghost" data-act="serie-annule" data-i="${x.i}" data-n="${n}" title="Retirer (acheté par erreur)" aria-label="Retirer le tome ${n}">${ic('x')}</button>`).join('')}</div>` : ''}
+      ${x.next ? `<p class="faint" style="font-size:.82rem">Prochain à lire : <b style="color:var(--tx)">${esc(x.next.tome != null ? 'tome ' + x.next.tome : x.next.titre)}</b></p>` : '<p class="faint" style="font-size:.82rem">Tu es à jour des tomes reçus.</p>'}
       <div class="cact" style="margin-top:0">${x.next ? `<button class="btn sm primary" data-act="finish" data-cat="${x.cat === 'ROMAN' ? 'ROMAN' : blk('ROMAN').includes(x.next) ? 'ROMAN' : 'BD'}" data-id="${x.next.id}">${ic('check')}Tome lu</button>` : ''}
-        ${x.s.statut !== 'termine' ? `<button class="btn sm" data-act="serie-plus" data-i="${x.i}" title="Un nouveau tome est acheté : il rejoint le backlog">${ic('plus')}Tome acheté</button>` : ''}</div></article>`; }).join('') || empty('layers', 'Aucune série ne correspond.')}</div>
+        ${x.s.statut !== 'termine' ? `<button class="btn sm" data-act="serie-plus" data-i="${x.i}" title="Un nouveau tome est acheté : il rejoindra le backlog quand tu l’auras reçu">${ic('plus')}Tome acheté</button>` : ''}</div></article>`; }).join('') || empty('layers', 'Aucune série ne correspond.')}</div>
   ${untracked.size && !f.q ? `<div class="sec-title"><h2>Séries du backlog non suivies</h2><p>Un clic pour les suivre et voir leur progression ici.</p></div>
     <section class="glass pad"><div class="list">${[...untracked.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map(u => `<div class="li"><div><div class="t">${esc(u.nom)}</div><div class="m"><span class="pill">${plural(u.n, 'tome')} à lire</span></div></div><button class="btn sm" data-act="serie-follow" data-name="${esc(u.nom)}" data-cat="${u.cat}">${ic('plus')}Suivre</button></div>`).join('')}</div></section>` : ''}`;
 };
@@ -2185,14 +2189,16 @@ function nextTome(cat, serie) {
   const k = norm(serie); let m = 0;
   blk(cat).forEach(b => { if (b.serie && norm(b.serie) === k && b.tome != null) m = Math.max(m, b.tome); });
   S.data.bibliotheque.forEach(b => { if (b.serie && norm(b.serie) === k && b.tome != null) m = Math.max(m, b.tome); });
-  S.data.series.forEach(x => { if ((norm(x.lien || x.nom) === k || norm(x.nom) === k) && x.tomeAchete != null) m = Math.max(m, x.tomeAchete); });
+  S.data.series.forEach(x => { if ((norm(x.lien || x.nom) === k || norm(x.nom) === k) && x.tomeAchete != null) m = Math.max(m, x.tomeAchete); if (norm(x.lien || x.nom) === k || norm(x.nom) === k) (x.commandes || []).forEach(c => { m = Math.max(m, c); }); });
   return m + 1;
 }
 /** Un tome ajouté plus récent que le dernier acheté met la série à jour. */
 function bumpSerie(serie, tome) {
   if (!serie || tome == null) return;
   const k = norm(serie), s = S.data.series.find(x => norm(x.lien || x.nom) === k || norm(x.nom) === k);
-  if (s && (s.tomeAchete == null || tome > s.tomeAchete)) { s.tomeAchete = tome; s.majLe = isoDate(); }
+  if (!s) return;
+  if (s.commandes?.includes(tome)) { s.commandes = s.commandes.filter(c => c !== tome); if (!s.commandes.length) delete s.commandes; }   // le tome est là : il n'est plus « en attente de réception »
+  if (s.tomeAchete == null || tome > s.tomeAchete) { s.tomeAchete = tome; s.majLe = isoDate(); }
 }
 const itemPreview = f => {
   const el = $('#i-prev', f); if (!el) return;
@@ -2292,7 +2298,9 @@ function offerNextTome(e) {
   if (!s || s.statut === 'termine' || (s.tomeAchete != null && s.tomeAchete > e.tome)) return;
   const n = e.tome + 1, cat = e.categorie;
   if (blk(cat).some(b => b.serie && norm(b.serie) === k && b.tome === n)) return;
-  toast(`Tu as acheté le tome ${n} de ${s.lien || s.nom} ?`, () => ACT['serie-plus']({ i: String(i) }), `Ajouter le tome ${n}`);
+  if ((s.commandes || []).includes(n)) return toast(`Le tome ${n} de ${s.lien || s.nom} est arrivé ?`, () => ACT['serie-recu']({ i: String(i), n: String(n) }), `Reçu : l’ajouter`);
+  if ((s.commandes || []).length) return;   // un tome est déjà en route : pas d'autre proposition
+  toast(`Tu as acheté le tome ${n} de ${s.lien || s.nom} ?`, () => ACT['serie-plus']({ i: String(i) }), `Oui, acheté`);
 }
 
 /* — Objectifs annuels — */
@@ -2344,7 +2352,8 @@ FORMS.abo = (fd, f) => {
 function serieForm(i) {
   const s = i != null ? S.data.series[i] : { type: 'Manga', statut: 'en_cours' };
   modal(`<form data-form="serie" data-i="${i ?? ''}"><h2>${i != null ? 'Modifier' : 'Suivre'} une série</h2><div style="height:14px"></div>
-    ${fld('Nom', 'nom', s.nom, { attrs: 'required' })}<div class="two">${sel('Type', 'type', ['Manga', 'BD', 'Comics', 'Roman'].map(t => [t, t]), s.type || 'Manga')}${fld('Acheté jusqu’au tome', 'tomeAchete', s.tomeAchete, { type: 'number', attrs: 'min="0"' })}</div>
+    ${fld('Nom', 'nom', s.nom, { attrs: 'required' })}<div class="two">${sel('Type', 'type', ['Manga', 'BD', 'Comics', 'Roman'].map(t => [t, t]), s.type || 'Manga')}${fld('Reçu jusqu’au tome', 'tomeAchete', s.tomeAchete, { type: 'number', attrs: 'min="0"' })}</div>
+    ${fld('Tomes achetés, pas encore reçus', 'commandes', (s.commandes || []).join(', '), { attrs: 'placeholder="13, 14"', hint: 'Numéros séparés par une virgule. Ils rejoignent le backlog quand tu cliques sur « Reçu ».' })}
     ${fld('Nom dans le backlog', 'lien', s.lien, { hint: 'Seulement si les tomes du backlog portent un nom de série différent.' })}
     <div class="two">${sel('Statut', 'statut', [['en_cours', 'En cours de parution'], ['termine', 'Série terminée'], ['inconnu', 'Inconnu']], s.statut)}${fld('Dernière mise à jour', 'majLe', s.majLe, { type: 'date' })}</div>
     <div class="acts">${i != null ? `<button type="button" class="btn danger" data-act="serie-del" data-i="${i}">${ic('trash')}Supprimer</button>` : ''}<span class="spacer"></span><button type="button" class="btn" data-act="close">Annuler</button><button class="btn primary" type="submit">Enregistrer</button></div></form>`);
@@ -2352,6 +2361,8 @@ function serieForm(i) {
 FORMS.serie = (fd, f) => {
   snap(); const i = f.dataset.i, s = i !== '' ? S.data.series[+i] : {};
   Object.assign(s, { nom: fd.get('nom').trim(), type: fd.get('type') || 'Manga', lien: fd.get('lien').trim() || null, tomeAchete: numOrNull(fd.get('tomeAchete')), statut: fd.get('statut'), majLe: fd.get('majLe') || null });
+  const cm = [...new Set(String(fd.get('commandes') || '').split(/[^0-9]+/).filter(Boolean).map(Number).filter(n => n > 0))].sort((a, b) => a - b);
+  if (cm.length) s.commandes = cm; else delete s.commandes;
   if (i === '') S.data.series.push(s); closeModal(); commit('Série enregistrée', true);
 };
 function topForm(key) {
@@ -2706,7 +2717,7 @@ function excelSheets() {
     { name: 'Historique', rows: [['Titre', 'Catégorie', 'Support', 'Statut', 'Année', 'Terminé le', 'Note /100', 'Avis'],
       ...[...d.bibliotheque].sort((a, b) => (b.termineLe || String(b.annee || '')).localeCompare(a.termineLe || String(a.annee || ''))).map(b => [b.titre, CATS[b.categorie]?.label, b.support, st(b.statut), b.annee, b.termineLe, noteOf(b), b.avis])] },
     { name: 'Classement', rows: [['Rang', 'Titre', 'Catégorie', 'Année', 'Note /100', 'Avis'], ...ranks.map(r => [r.rang, r.b.titre, CATS[r.b.categorie]?.label, r.b.annee, r.note, r.b.avis])] },
-    { name: 'Séries', rows: [['Série', 'Type', 'Dernier tome acheté', 'Statut', 'Tomes à lire', 'Mise à jour'], ...d.series.map(s => [s.nom, s.type, s.tomeAchete, st(s.statut), serieInfo(s).wait.length, s.majLe])] },
+    { name: 'Séries', rows: [['Série', 'Type', 'Dernier tome reçu', 'Tomes achetés, pas reçus', 'Statut', 'Tomes à lire', 'Mise à jour'], ...d.series.map(s => [s.nom, s.type, s.tomeAchete, (s.commandes || []).join(', '), st(s.statut), serieInfo(s).wait.length, s.majLe])] },
     { name: 'Achats', rows: [['Titre', 'Plateforme', 'Date', 'État', 'Remarque', 'Priorité', 'Rare'], ...d.achats.map(a => [a.titre, a.plateforme, a.date || a.dateTexte, a.etat === 'commande' ? 'Commandé' : 'À commander', a.remarque, pr(a.priorite), a.rare ? 'oui' : ''])] },
     { name: 'Abonnements', rows: [['Service', 'Statut', 'Prix (€)', 'Périodicité', 'Échéance', 'Renouvelable'], ...d.abonnements.map(a => [a.service, a.statut === 'abonne' ? 'Abonné' : 'Résilié', a.prix, a.periodicite, a.echeance, a.renouvelable ? 'oui' : 'non'])] },
     { name: 'Objectifs', rows: [['Année', 'Objectif jeux', 'Jeux terminés', 'Objectif BD', 'BD lues', 'Objectif romans', 'Romans lus'],
@@ -3107,6 +3118,7 @@ function todoBlock() {
   if (dz.length) rows.push(row(`${plural(dz.length, 'titre')} ${dz.length > 1 ? 'qui dorment' : 'qui dort'}`, `<span class="pill">${esc(dz.slice(0, 3).map(x => x.it.titre).join(' · '))}${dz.length > 3 ? '…' : ''}</span>`, `<button class="btn sm" data-act="dormants">Voir</button>`));
   const nxt = ['BD', 'ROMAN'].flatMap(cat => ranked(cat).filter(x => x.eligible && x.it.serie && x.it.statut !== 'en_cours').slice(0, 2).map(x => ({ cat, x }))).sort((a, b) => b.x.score - a.x.score).slice(0, 3);
   for (const { cat, x } of nxt) rows.push(row(x.it.titre, `<span class="pill">${esc(CATS[cat].court)}</span><span class="pill">prochain de sa série</span>`, `<button class="btn sm primary" data-act="start" data-cat="${cat}" data-id="${x.it.id}">${ic('play')}Commencer</button>`));
+  d.series.forEach((sr, i) => (sr.commandes || []).forEach(n => { if (rows.length < 9) rows.push(row(`${sr.lien || sr.nom} Tome ${n}`, `<span class="pill s-en_pause">acheté · à réceptionner</span>`, `<button class="btn sm primary" data-act="serie-recu" data-i="${i}" data-n="${n}">${ic('check')}Reçu</button>`)); }));
   const cmd = d.achats.filter(a => a.etat === 'commande'), out = d.achats.filter(a => a.etat !== 'commande' && a.date && a.date <= today);
   if (cmd.length) rows.push(row(`${plural(cmd.length, 'achat commandé', 'achats commandés')}`, `<span class="pill">${esc(cmd.slice(0, 2).map(a => a.titre).join(' · '))}${cmd.length > 2 ? '…' : ''}</span>`, `<button class="btn sm" data-act="go" data-v="achats">Voir</button>`));
   if (out.length) rows.push(row(`${plural(out.length, 'achat sorti', 'achats sortis')} à commander`, `<span class="pill">${esc(out.slice(0, 2).map(a => a.titre).join(' · '))}${out.length > 2 ? '…' : ''}</span>`, `<button class="btn sm" data-act="go" data-v="achats">Voir</button>`));
@@ -3173,12 +3185,27 @@ const ACT = {
   'top-del': d => { snap(); delete S.data.tops[d.v]; S.tops.tab = 'general'; closeModal(); commit('Liste supprimée', true); },
   'serie-edit': d => (d.i == null || S.data.series[+d.i]) ? serieForm(d.i != null ? +d.i : null) : gone(),
   'serie-del': d => { if (!S.data.series[+d.i]) return gone(); snap(); S.data.series.splice(+d.i, 1); closeModal(); commit('Série supprimée', true); },
+  /** « Tome acheté » : le tome est commandé, il n'entre dans le backlog qu'à sa réception. */
   'serie-plus': d => {
     if (!S.data.series[+d.i]) return gone();
-    snap(); const s = S.data.series[+d.i], n = (s.tomeAchete || 0) + 1, cat = /roman/i.test(s.type || '') ? 'ROMAN' : 'BD', nom = s.lien || s.nom;
-    s.tomeAchete = n; s.majLe = isoDate();
-    blk(cat).push({ id: nextId(cat === 'BD' ? 'b' : 'r', blk(cat)), titre: `${nom} Tome ${n}`, serie: nom, tome: n, priorite: null, statut: 'non_commence', ajouteLe: isoDate() });
-    commit(`${s.nom} : tome ${n} ajouté au backlog`, true);
+    snap(); const s = S.data.series[+d.i], n = Math.max(s.tomeAchete || 0, ...(s.commandes || [])) + 1;
+    s.commandes = [...(s.commandes || []), n]; s.majLe = isoDate();
+    commit(`${s.nom} : tome ${n} acheté, en attente de réception`, true);
+  },
+  /** « Reçu » : le tome rejoint le backlog et le dernier tome en main avance. */
+  'serie-recu': d => {
+    const s = S.data.series[+d.i], n = +d.n; if (!s || !(s.commandes || []).includes(n)) return gone();
+    snap(); const cat = /roman/i.test(s.type || '') ? 'ROMAN' : 'BD', nom = s.lien || s.nom;
+    s.commandes = s.commandes.filter(c => c !== n); if (!s.commandes.length) delete s.commandes;
+    s.tomeAchete = Math.max(s.tomeAchete || 0, n); s.majLe = isoDate();
+    if (!blk(cat).some(b => b.serie && norm(b.serie) === norm(nom) && b.tome === n))
+      blk(cat).push({ id: nextId(cat === 'BD' ? 'b' : 'r', blk(cat)), titre: `${nom} Tome ${n}`, serie: nom, tome: n, priorite: null, statut: 'non_commence', ajouteLe: isoDate() });
+    commit(`${s.nom} : tome ${n} reçu, ajouté au backlog`, true);
+  },
+  'serie-annule': d => {
+    const s = S.data.series[+d.i], n = +d.n; if (!s || !(s.commandes || []).includes(n)) return gone();
+    snap(); s.commandes = s.commandes.filter(c => c !== n); if (!s.commandes.length) delete s.commandes;
+    commit(`${s.nom} : tome ${n} retiré des achats en attente`, true);
   },
   'serie-follow': d => {
     snap(); const tomes = blk(d.cat).filter(b => b.serie === d.name).map(b => b.tome || 0);
